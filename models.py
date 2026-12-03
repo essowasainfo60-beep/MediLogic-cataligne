@@ -1132,6 +1132,32 @@ class VerificationIdentite(db.Model):
     boutique = db.relationship('Boutique', backref=db.backref('verifications', cascade='all, delete-orphan', lazy='dynamic'))
 
 
+class VideoLike(db.Model):
+    """« J'aime » sur la vidéo d'un article (fil des vidéos LivraLive)."""
+    __tablename__ = 'videos_likes'
+    __table_args__ = (db.UniqueConstraint('article_id', 'cle', name='uq_video_like'),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    article_id = db.Column(db.Integer, db.ForeignKey('articles.id', ondelete='CASCADE'), nullable=False, index=True)
+    cle = db.Column(db.String(32), nullable=False)
+    date = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class VideoCommentaire(db.Model):
+    """Commentaire sous la vidéo d'un article."""
+    __tablename__ = 'videos_commentaires'
+
+    id = db.Column(db.Integer, primary_key=True)
+    article_id = db.Column(db.Integer, db.ForeignKey('articles.id', ondelete='CASCADE'), nullable=False, index=True)
+    boutique_id = db.Column(db.Integer, db.ForeignKey('boutiques.id', ondelete='CASCADE'), nullable=False, index=True)
+    cle = db.Column(db.String(32), nullable=True)
+    nom = db.Column(db.String(40), nullable=False)
+    texte = db.Column(db.String(300), nullable=False)
+    de_boutique = db.Column(db.Boolean, nullable=False, default=False)
+    masque = db.Column(db.Boolean, nullable=False, default=False)
+    date = db.Column(db.DateTime, default=datetime.utcnow)
+
+
 class AbonneLive(db.Model):
     """Abonné d'une boutique sur LivraLive (téléphone reconnu par une clé anonyme), comme « S'abonner » sur TikTok."""
     __tablename__ = 'abonnes_live'

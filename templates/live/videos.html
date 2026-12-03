@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<meta name="theme-color" content="#000000">
+<title>Vidéos · {{ nom_appli }}</title>
+<link rel="manifest" href="{{ url_for('live.manifeste') }}">
+<link rel="icon" href="/static/icons/icon-192.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<script src="{{ url_for('static', filename='nouveautes.js') }}"></script>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; overscroll-behavior: none; }
+  #fil { height: 100dvh; overflow-y: scroll; scroll-snap-type: y mandatory; }
+  #fil::-webkit-scrollbar { display: none; }
+  .slide { height: 100dvh; scroll-snap-align: start; position: relative; overflow: hidden; }
+  .slide video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+  .ombre { background: linear-gradient(to top, rgba(0,0,0,.85), rgba(0,0,0,0) 55%); }
+  .act { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; font-weight: 700; text-shadow: 0 1px 3px #000; }
+  .act i { font-size: 28px; }
+  .coeur-vol { position: absolute; font-size: 90px; pointer-events: none; animation: pop .8s ease-out forwards; }
+  @keyframes pop { 0% { transform: scale(.3); opacity: 1 } 60% { transform: scale(1.1); opacity: 1 } 100% { transform: scale(1.4); opacity: 0 } }
+  dialog::backdrop { background: rgba(0,0,0,.5); }
+</style>
+</head>
+<body>
+<!-- Barre du haut -->
+<div class="fixed top-0 inset-x-0 z-30 flex items-center justify-between px-4 pt-[max(12px,env(safe-area-inset-top))] pb-2 pointer-events-none">
+  <a href="{{ url_for('live.accueil') }}" class="pointer-events-auto font-bold text-white/90 text-sm"><i class="fas fa-tower-broadcast mr-1"></i> Lives</a>
+  <span class="font-extrabold">Pour toi</span>
+  <a href="{{ url_for('live.moi') }}" class="pointer-events-auto text-white/90" aria-label="Moi"><i class="fas fa-user"></i></a>
+</div>
+
+<div id="fil">
+  {% for f in fiches %}
+  <section class="slide" data-id="{{ f.id }}" data-boutique="{{ f.boutique_id }}">
+    <video src="{{ f.video }}" playsinline loop muted preload="metadata" aria-label="Vidéo de {{ f.nom }}"></video>
+    <div class="absolute inset-0 ombre pointer-events-none"></div>
+    <!-- Actions à droite -->
+    <div class="absolute right-3 bottom-36 z-10 flex flex-col items-center gap-5">
+      <a href="{{ url_for('live.profil', boutique_id=f.boutique_id) }}" class="relative" aria-label="Profil de {{ f.boutique }}">
+        {% if f.logo %}<img src="{{ f.logo }}" alt="" class="h-12 w-12 rounded-full object-cover bg-white border-2 border-white">
+        {% else %}<span class="h-12 w-12 rounded-full bg-rose-700 border-2 border-white flex items-center justify-center font-extrabold text-lg">{{ f.boutique[:1]|upper }}</span>{% endif %}
+      </a>
+      <button type="button" class="act btn-aimer" aria-label="J’aime"><i class="fas fa-heart {{ 'text-rose-500' if f.aime else '' }}"></i><span class="nb">{{ f.likes }}</span></button>
+      <button type="button" class="act btn-com" aria-label="Commentaires"><i class="fas fa-comment-dots"></i><span class="nb">{{ f.commentaires }}</span></button>
+      <button type="button" class="act btn-partager" data-lien="{{ f.lien }}" data-texte="{{ f.boutique }} : {{ f.nom }} à {{ '{:,.0f}'.format(f.prix).replace(',', ' ') }} F" aria-label="Partager"><i class="fas fa-share"></i><span>Partager</span></button>
+      {% if f.whatsapp %}<a class="act" href="https://wa.me/{{ f.whatsapp }}?text={{ ('Bonjour, je suis intéressé(e) par n°' ~ f.numero ~ ' ' ~ f.nom ~ ' vu sur ' ~ nom_appli)|urlencode }}" target="_blank" rel="noopener" aria-label="WhatsApp"><i class="fab fa-whatsapp"></i><span>WhatsApp</span></a>
+      <a class="act" href="tel:+{{ f.whatsapp }}" aria-label="Appeler"><i class="fas fa-phone"></i><span>Appeler</span></a>{% endif %}
+      <button type="button" class="act btn-signaler" aria-label="Signaler"><i class="fas fa-flag text-[20px]"></i></button>
+    </div>
+    <!-- Infos en bas -->
+    <div class="absolute left-0 right-20 bottom-0 z-10 px-4 pb-[max(20px,env(safe-area-inset-bottom))] space-y-1.5">
+      <div class="flex items-center gap-2 flex-wrap">
+        <a href="{{ url_for('live.profil', boutique_id=f.boutique_id) }}" class="font-extrabold">@{{ f.boutique }}</a>
+        {% if f.certifie %}<svg width="16" height="16" viewBox="0 0 24 24" role="img" aria-label="Boutique certifiée"><circle cx="12" cy="12" r="11" fill="#1D9BF0" stroke="#fff" stroke-width="1.5"/><path d="M7 12.5l3.2 3.2L17.2 8.7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>{% endif %}
+        <button type="button" class="btn-suivre rounded-full px-3 py-0.5 text-xs font-bold {{ 'bg-white/20' if f.suivi else 'bg-rose-600' }}" data-url="{{ url_for('live.suivre', boutique_id=f.boutique_id) }}" data-suivi="{{ '1' if f.suivi else '' }}" data-cle="{{ cle_push }}">{{ 'Abonné ✓' if f.suivi else 'S’abonner' }}</button>
+      </div>
+      <p class="font-bold leading-tight">n°{{ f.numero }} · {{ f.nom }}</p>
+      {% if f.description %}<p class="text-sm text-white/85 line-clamp-2">{{ f.description }}</p>{% endif %}
+      <div class="flex items-center gap-3 pt-1">
+        <span class="text-2xl font-extrabold">{{ '{:,.0f}'.format(f.prix).replace(',', ' ') }} F</span>
+        {% if f.epuise %}<span class="text-sm font-bold bg-white/20 rounded-lg px-3 py-2">Épuisé</span>
+        {% else %}<button type="button" class="btn-commander bg-rose-600 rounded-xl px-5 py-2.5 font-extrabold"><i class="fas fa-bag-shopping mr-1"></i> Commander</button>{% endif %}
+      </div>
+    </div>
+  </section>
+  {% else %}
+  <section class="slide flex items-center justify-center text-center px-8">
+    <div class="space-y-3"><p class="text-5xl">🎬</p><p class="font-bold">Pas encore de vidéos.</p>
+      <p class="text-sm text-white/70">Les boutiques ajoutent leurs vidéos d’articles depuis LivraPlus. Revenez bientôt !</p>
+      <a href="{{ url_for('live.accueil') }}" class="inline-block bg-rose-600 rounded-xl px-4 py-2 font-bold">Voir les lives</a></div>
+  </section>
+  {% endfor %}
+</div>
+
+<!-- Commentaires -->
+<dialog id="dlgCom" class="w-full max-w-xl mx-auto mb-0 mt-auto rounded-t-3xl p-0 bg-white text-gray-900">
+  <div class="p-4 space-y-3 max-h-[70vh] flex flex-col">
+    <div class="flex items-center justify-between"><p class="font-bold">Commentaires</p><button type="button" id="fermerCom" class="text-gray-500" aria-label="Fermer"><i class="fas fa-xmark text-xl"></i></button></div>
+    <div id="listeCom" class="flex-1 overflow-y-auto space-y-2 text-sm min-h-24"></div>
+    <form id="formCom" class="flex gap-2">
+      <input id="texteCom" maxlength="300" placeholder="Ajouter un commentaire…" class="flex-1 border border-gray-300 rounded-full px-4 py-2.5 text-sm">
+      <button class="bg-rose-600 text-white rounded-full w-11 h-11" aria-label="Envoyer"><i class="fas fa-paper-plane"></i></button>
+    </form>
+    <p class="text-[11px] text-gray-500">En commentant, vous acceptez les <a href="{{ url_for('live.regles_publiques') }}" class="underline">règles de la communauté</a>.</p>
+  </div>
+</dialog>
+
+<!-- Commander -->
+<dialog id="dlgCmd" class="w-full max-w-xl mx-auto mb-0 mt-auto rounded-t-3xl p-0 bg-white text-gray-900">
+  <div class="p-4 space-y-3">
+    <div class="flex items-center justify-between"><p class="font-bold" id="cmdNom"></p><button type="button" id="fermerCmd" class="text-gray-500" aria-label="Fermer"><i class="fas fa-xmark text-xl"></i></button></div>
+    <p class="text-xl font-extrabold" id="cmdPrix"></p>
+    <div id="cmdOptions" class="grid grid-cols-2 gap-2"></div>
+    <div class="flex items-center gap-2">
+      <div class="flex items-center border border-gray-300 rounded-xl"><button type="button" id="qMoins" class="px-3 py-2 text-lg" aria-label="Moins">−</button><span id="qte" class="w-8 text-center font-bold">1</span><button type="button" id="qPlus" class="px-3 py-2 text-lg" aria-label="Plus">+</button></div>
+      <button type="button" id="ajouter" class="flex-1 bg-rose-700 text-white rounded-xl py-3 font-extrabold">Ajouter au panier</button>
+    </div>
+    <a href="{{ url_for('client.voir_panier') }}" id="voirPanier" class="hidden block text-center bg-gray-900 text-white rounded-xl py-3 font-bold">Voir mon panier et commander</a>
+  </div>
+</dialog>
+
+<!-- Signaler -->
+<dialog id="dlgSig" class="rounded-2xl p-0 w-[min(92vw,420px)] text-gray-900">
+  <form id="formSig" class="p-4 space-y-3">
+    <p class="font-bold">Signaler cette vidéo</p>
+    <select id="sigMotif" required class="block w-full border border-gray-300 rounded-xl px-3 py-2.5">
+      <option value="">Quelle règle n’est pas respectée ?</option>
+      {% for code, titre in motifs.items() %}<option value="{{ code }}">{{ titre }}</option>{% endfor %}
+    </select>
+    <div class="flex gap-2"><button type="button" id="sigAnnuler" class="flex-1 border border-gray-300 rounded-xl py-2.5 font-semibold">Annuler</button><button class="flex-1 bg-red-700 text-white rounded-xl py-2.5 font-bold">Envoyer</button></div>
+  </form>
+</dialog>
+<div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-28 z-50 hidden bg-white text-gray-900 rounded-xl px-4 py-2.5 font-semibold shadow-xl text-sm"></div>
+
+<script>
+(function () {
+  const FICHES = {{ fiches|tojson }};
+  const parId = Object.fromEntries(FICHES.map((f) => [f.id, f]));
+  const JETON = document.querySelector('meta[name=csrf-token]').content;
+  const $ = (id) => document.getElementById(id);
+  const f = (n) => Math.round(n).toLocaleString('fr-FR').replace(/\s/g, ' ') + ' F';
+  const post = (url, corps, json) => fetch(url, { method: 'POST', credentials: 'same-origin',
+    headers: Object.assign({ 'X-CSRFToken': JETON, 'Accept': 'application/json' }, json ? { 'Content-Type': 'application/json' } : {}),
+    body: json ? JSON.stringify(corps) : corps });
+  function toast(t) { const e = $('toast'); e.textContent = t; e.classList.remove('hidden'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.add('hidden'), 2200); }
+  const url = (id, quoi) => '/live/video/' + id + '/' + quoi;
+
+  // Lecture automatique de la vidéo visible (son au premier toucher, comme sur TikTok)
+  let son = false;
+  const obs = new IntersectionObserver((entrees) => entrees.forEach((e) => {
+    const v = e.target.querySelector('video'); if (!v) return;
+    if (e.isIntersecting) { v.muted = !son; v.play().catch(() => {}); } else { v.pause(); }
+  }), { threshold: 0.6 });
+  document.querySelectorAll('.slide[data-id]').forEach((s) => obs.observe(s));
+
+  let dernierToucher = 0;
+  document.querySelectorAll('.slide[data-id]').forEach((s) => {
+    const id = +s.dataset.id, v = s.querySelector('video');
+    // Toucher : pause / lecture (et active le son) ; double toucher : j'aime
+    v.addEventListener('click', (e) => {
+      const maintenant = Date.now();
+      if (maintenant - dernierToucher < 300) { aimer(s, true, e); dernierToucher = 0; return; }
+      dernierToucher = maintenant;
+      setTimeout(() => { if (dernierToucher === maintenant) { son = true; v.muted = false; v.paused ? v.play() : v.pause(); } }, 300);
+    });
+    s.querySelector('.btn-aimer').addEventListener('click', () => aimer(s, false));
+    s.querySelector('.btn-com').addEventListener('click', () => ouvrirCom(id));
+    s.querySelector('.btn-partager').addEventListener('click', async (e) => {
+      const b = e.currentTarget, d = { title: b.dataset.texte, text: b.dataset.texte, url: b.dataset.lien };
+      try { if (navigator.share) { await navigator.share(d); return; } } catch (x) { return; }
+      window.open('https://wa.me/?text=' + encodeURIComponent(d.text + ' ' + d.url), '_blank');
+    });
+    s.querySelector('.btn-signaler').addEventListener('click', () => { sigId = id; $('dlgSig').showModal(); });
+    const cmd = s.querySelector('.btn-commander');
+    if (cmd) cmd.addEventListener('click', () => ouvrirCmd(id));
+  });
+
+  async function aimer(s, seulementAimer, e) {
+    const id = +s.dataset.id, ic = s.querySelector('.btn-aimer i');
+    if (e) { const c = document.createElement('span'); c.className = 'coeur-vol'; c.textContent = '❤️';
+      c.style.left = (e.offsetX - 45) + 'px'; c.style.top = (e.offsetY - 60) + 'px'; s.appendChild(c); setTimeout(() => c.remove(), 900); }
+    if (seulementAimer && ic.classList.contains('text-rose-500')) return;
+    const r = await post(url(id, 'aimer'), {}, true); if (!r.ok) return;
+    const d = await r.json();
+    ic.classList.toggle('text-rose-500', d.aime);
+    s.querySelector('.btn-aimer .nb').textContent = d.likes;
+  }
+
+  // Commentaires
+  let comId = null;
+  async function chargerCom() {
+    const r = await fetch(url(comId, 'commentaires'), { credentials: 'same-origin' }); const d = await r.json();
+    const l = $('listeCom'); l.innerHTML = '';
+    if (!d.commentaires.length) l.innerHTML = '<p class="text-gray-500">Soyez le premier à commenter.</p>';
+    d.commentaires.forEach((c) => { const p = document.createElement('p'); p.innerHTML = '<b></b> <span></span> <span class="text-xs text-gray-400"></span>';
+      p.children[0].textContent = c.nom + (c.boutique ? ' (boutique)' : ''); p.children[1].textContent = c.texte; p.children[2].textContent = c.date; l.appendChild(p); });
+    l.scrollTop = l.scrollHeight;
+    const s = document.querySelector('.slide[data-id="' + comId + '"] .btn-com .nb'); if (s) s.textContent = d.commentaires.length;
+  }
+  function ouvrirCom(id) { comId = id; $('dlgCom').showModal(); chargerCom(); }
+  $('fermerCom').addEventListener('click', () => $('dlgCom').close());
+  $('formCom').addEventListener('submit', async (e) => {
+    e.preventDefault(); const t = $('texteCom').value.trim(); if (!t) return;
+    let nom = ''; try { nom = localStorage.getItem('lv_nom') || ''; } catch (x) {}
+    if (!nom) { nom = (prompt('Votre prénom (affiché avec vos commentaires) :') || '').trim().slice(0, 40) || 'Client'; try { localStorage.setItem('lv_nom', nom); } catch (x) {} }
+    const r = await post(url(comId, 'commentaires'), { texte: t, nom: nom }, true);
+    if (r.ok) { $('texteCom').value = ''; chargerCom(); } else { const d = await r.json().catch(() => ({})); toast(d.message || 'Non envoyé'); }
+  });
+
+  // Commander
+  let cmdId = null, qte = 1;
+  function ouvrirCmd(id) {
+    const a = parId[id]; cmdId = id; qte = 1; $('qte').textContent = 1;
+    $('cmdNom').textContent = 'n°' + a.numero + ' · ' + a.nom; $('cmdPrix').textContent = f(a.prix);
+    const o = $('cmdOptions'); o.innerHTML = '';
+    Object.entries(a.options || {}).forEach(([nom, valeurs]) => {
+      const l = document.createElement('label'); l.className = 'text-xs font-semibold text-gray-700'; l.textContent = nom;
+      const s = document.createElement('select'); s.dataset.option = nom; s.className = 'mt-0.5 block w-full border border-gray-300 rounded-lg px-2 py-2 text-sm';
+      s.innerHTML = '<option value="">Choisir…</option>';
+      (Array.isArray(valeurs) ? valeurs : []).forEach((v) => { const op = document.createElement('option'); op.value = v; op.textContent = v; s.appendChild(op); });
+      l.appendChild(s); o.appendChild(l);
+    });
+    $('voirPanier').classList.add('hidden');
+    $('dlgCmd').showModal();
+  }
+  $('fermerCmd').addEventListener('click', () => $('dlgCmd').close());
+  $('qMoins').addEventListener('click', () => { qte = Math.max(1, qte - 1); $('qte').textContent = qte; });
+  $('qPlus').addEventListener('click', () => { qte = Math.min(99, qte + 1); $('qte').textContent = qte; });
+  $('ajouter').addEventListener('click', async () => {
+    const fd = new FormData(); fd.append('article_id', cmdId); fd.append('quantite', qte);
+    for (const s of document.querySelectorAll('#cmdOptions select')) { if (!s.value) { toast('Choisissez : ' + s.dataset.option); return; } fd.append('option_' + s.dataset.option, s.value); }
+    const r = await post(url(cmdId, 'panier'), fd, false); const d = await r.json().catch(() => ({}));
+    if (r.ok && d.success) { toast('✓ Ajouté au panier'); $('voirPanier').classList.remove('hidden'); } else toast(d.message || 'Impossible d’ajouter');
+  });
+
+  // Signaler
+  let sigId = null;
+  $('sigAnnuler').addEventListener('click', () => $('dlgSig').close());
+  $('formSig').addEventListener('submit', async (e) => {
+    e.preventDefault(); const r = await post(url(sigId, 'signaler'), { motif: $('sigMotif').value }, true);
+    const d = await r.json().catch(() => ({})); $('dlgSig').close(); toast(d.message || 'Merci');
+  });
+
+  // S'abonner (même bouton que sur les lives)
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.btn-suivre'); if (!btn) return;
+    const oui = btn.dataset.suivi !== '1'; let push = null;
+    if (oui && window.Nouveautes && Nouveautes.possible && btn.dataset.cle) { try { push = await Nouveautes.abonnementPush(btn.dataset.cle, true); } catch (x) {} }
+    const r = await post(btn.dataset.url, { suivre: oui, push: push }, true); if (!r.ok) return;
+    const d = await r.json();
+    document.querySelectorAll('.btn-suivre[data-url="' + btn.dataset.url + '"]').forEach((b2) => {
+      b2.dataset.suivi = d.suivi ? '1' : ''; b2.textContent = d.suivi ? 'Abonné ✓' : 'S’abonner';
+      b2.className = 'btn-suivre rounded-full px-3 py-0.5 text-xs font-bold ' + (d.suivi ? 'bg-white/20' : 'bg-rose-600');
+    });
+  });
+})();
+</script>
+</body>
+</html>

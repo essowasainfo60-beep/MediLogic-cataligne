@@ -3502,3 +3502,4 @@ import momo_routes  # noqa: E402,F401
 import live_routes  # noqa: E402,F401  (studio des lives + application publique)
 import moderation_routes  # noqa: E402,F401  (règles, signalements, sanctions, modération)
 import confiance_routes  # noqa: E402,F401  (avis clients, vérification d'identité)
+import live_videos  # noqa: E402,F401  (fil des vidéos LivraLive, comme TikTok)

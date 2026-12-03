@@ -27,6 +27,13 @@
     <p class="text-sm text-slate-300">{% if note[0] %}<span class="text-amber-400">★ {{ note[0] }}</span> ({{ note[1] }} avis){% else %}Pas encore d’avis{% endif %}{% if b.identite_verifiee %} · <i class="fas fa-id-card text-sky-400"></i> Identité vérifiée{% endif %}</p>
     {% if b.description %}<p class="text-sm text-slate-300">{{ b.description[:200] }}</p>{% endif %}
     <div class="flex items-center justify-center gap-3 pt-1">{% include 'live/_suivre.html' %}</div>
+    <div class="flex flex-wrap items-center justify-center gap-2 pt-1 text-sm font-semibold">
+      <a href="{{ url_for('live.videos', boutique=b.id) }}" class="bg-white/10 rounded-full px-3 py-1.5"><i class="fas fa-play mr-1"></i> Vidéos</a>
+      {% if b.whatsapp %}
+      <a href="https://wa.me/{{ wa }}" target="_blank" rel="noopener" class="bg-green-700 rounded-full px-3 py-1.5"><i class="fab fa-whatsapp mr-1"></i> WhatsApp</a>
+      <a href="tel:+{{ wa }}" class="bg-white/10 rounded-full px-3 py-1.5"><i class="fas fa-phone mr-1"></i> Appeler</a>
+      {% endif %}
+    </div>
     {% if catalogue %}<a href="{{ url_for('client.catalogue', code=b.lien_public) }}" class="inline-block text-sm font-semibold text-rose-300 pt-1"><i class="fas fa-store mr-1"></i> Voir tout le catalogue</a>{% endif %}
   </section>
 

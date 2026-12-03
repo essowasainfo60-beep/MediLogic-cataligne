@@ -8,6 +8,10 @@
         <h1 class="text-2xl font-extrabold text-gray-900"><i class="fas fa-tower-broadcast text-rose-600 mr-1"></i> Lives de vente</h1>
         <p class="text-sm text-gray-600">Faites votre live sur YouTube, Facebook ou TikTok : vos clients le regardent sur <b>{{ nom_appli }}</b>, voient l’article que vous montrez et commandent en un geste.</p>
     </div>
+    <div class="grid grid-cols-2 gap-2">
+        <a href="{{ url_for('boutique.mes_videos') }}" class="text-center bg-gray-900 text-white rounded-xl py-3 font-semibold"><i class="fas fa-clapperboard mr-1"></i> Mes vidéos (comme TikTok)</a>
+        <a href="{{ url_for('live.accueil') }}" target="_blank" rel="noopener" class="text-center bg-white border border-gray-300 rounded-xl py-3 font-semibold text-gray-800"><i class="fas fa-mobile-screen mr-1"></i> Ouvrir {{ nom_appli }}</a>
+    </div>
 
     <!-- Nouveau live -->
     <details class="bg-white border border-gray-200 rounded-2xl" {{ 'open' if not lives_ }}>

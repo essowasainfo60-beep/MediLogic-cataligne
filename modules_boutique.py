@@ -37,9 +37,13 @@ ARTICLES = {'articles', 'articles_archives', 'ajouter_article', 'modifier_articl
             'supprimer_photo', 'photo_principale', 'envoyer_video', 'inventaire', 'entree_stock', 'mouvements_stock',
             'synchro_page', 'synchro_cle'}
 VENDENT_ARTICLES = {'catalogue', 'commandes', 'comptoir', 'live'}
+# LivraLive seul : la boutique reçoit quand même les commandes de ses lives et de ses vidéos
+# (liste, détail, confirmer, changer le statut, prévenir le client) sans la gestion des livreurs et des zones.
+COMMANDES_LIVE = {'commandes', 'commande_details', 'valider_commande_boutique', 'changer_statut_commande',
+                  'envoyer_confirmation_client', 'imprimer_commande', 'discussion_commande_boutique', 'changer_mode_reception'}
 # Page d'arrivée selon les modules actifs (accueil d'une boutique qui ne fait pas de commandes)
 ACCUEILS = [('commandes', 'boutique.dashboard'), ('comptoir', 'boutique.vendre'), ('momo', 'boutique.momo_accueil'),
-            ('catalogue', 'boutique.articles')]
+            ('live', 'boutique.lives_liste'), ('catalogue', 'boutique.articles')]
 
 
 def actifs(boutique):
@@ -61,6 +65,8 @@ def autorise(boutique, nom_page):
     if m is None:
         return True
     a = actifs(boutique)
+    if m == 'commandes' and nom_page in COMMANDES_LIVE and 'live' in a:
+        return True
     return bool(a & VENDENT_ARTICLES) if m == 'articles' else m in a
 
 

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block title %}Mes vidéos - {{ nom_appli }}{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto px-4 space-y-4 pb-24">
+    <a href="{{ url_for('boutique.lives_liste') }}" class="inline-flex items-center gap-1 text-sm font-semibold text-gray-700"><i class="fas fa-arrow-left"></i> Lives</a>
+    <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+            <h1 class="text-2xl font-extrabold text-gray-900"><i class="fas fa-clapperboard text-rose-600 mr-1"></i> Mes vidéos</h1>
+            <p class="text-sm text-gray-600">Vos vidéos d’articles défilent dans « Pour toi » sur {{ nom_appli }}, comme sur TikTok, avec le prix et le bouton Commander.</p>
+        </div>
+        <a href="{{ url_for('boutique.ajouter_article') }}" class="bg-rose-700 text-white rounded-xl px-4 py-2.5 font-semibold"><i class="fas fa-plus mr-1"></i> Publier une vidéo</a>
+    </div>
+    <p class="text-xs text-gray-600 bg-white border border-gray-200 rounded-xl px-3 py-2">Pour publier : « Nouvel article » → photo, nom, prix → ajoutez la <b>vidéo</b> (moins de 30 secondes) → l’article doit être <b>en ligne</b>.</p>
+    {% for a in arts %}
+    <div class="bg-white border border-gray-200 rounded-2xl p-4 space-y-2">
+        <div class="flex items-start gap-3">
+            <video src="{{ a.video_url }}" muted playsinline preload="metadata" class="h-28 w-20 rounded-xl object-cover bg-black flex-shrink-0"></video>
+            <div class="min-w-0 flex-1">
+                <p class="font-bold text-gray-900">n°{{ a.numero }} · {{ a.nom }}</p>
+                <p class="text-sm text-gray-600">{{ '{:,.0f}'.format(a.prix).replace(',', ' ') }} F · {{ 'en ligne' if a.en_ligne else 'caché (n’apparaît pas dans le fil)' }}</p>
+                <p class="text-sm mt-1">❤ {{ stats[a.id].likes }} · 💬 {{ stats[a.id].commentaires|length }}</p>
+                <div class="flex gap-3 mt-1 text-sm">
+                    <a href="{{ url_for('live.videos', depart=a.id) }}" target="_blank" rel="noopener" class="font-semibold text-purple-700">Voir dans le fil</a>
+                    <a href="{{ url_for('boutique.modifier_article', article_id=a.id) }}" class="font-semibold text-gray-700">Modifier</a>
+                </div>
+            </div>
+        </div>
+        {% if stats[a.id].commentaires %}
+        <details><summary class="text-sm font-semibold text-gray-800 cursor-pointer">Commentaires</summary>
+            {% for c in stats[a.id].commentaires %}
+            <div class="flex items-center gap-2 py-1 border-t border-gray-100 text-sm {{ 'opacity-50' if c.masque }}" data-com="{{ c.id }}">
+                <span class="flex-1 min-w-0"><b>{{ c.nom }}</b> : {{ c.texte }}</span>
+                <button type="button" class="masq text-xs font-semibold text-gray-700" data-url="{{ url_for('boutique.video_commentaire_masquer', commentaire_id=c.id) }}">{{ 'Afficher' if c.masque else 'Masquer' }}</button>
+            </div>
+            {% endfor %}
+        </details>
+        {% endif %}
+    </div>
+    {% else %}
+    <p class="text-sm text-gray-600 bg-white border border-gray-200 rounded-2xl p-4">Aucune vidéo pour l’instant. Ajoutez une vidéo à un article pour qu’il apparaisse dans le fil.</p>
+    {% endfor %}
+</div>
+<script>
+document.querySelectorAll('.masq').forEach((b) => b.addEventListener('click', async () => {
+    const r = await fetch(b.dataset.url, { method: 'POST' }); const d = await r.json();
+    b.textContent = d.masque ? 'Afficher' : 'Masquer'; b.closest('[data-com]').style.opacity = d.masque ? .5 : 1;
+}));
+</script>
+{% endblock %}
