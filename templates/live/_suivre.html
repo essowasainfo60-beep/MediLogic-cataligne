@@ -1,0 +1,31 @@
+{# Bouton « S'abonner » à une boutique (b, suivi, abonnes, cle_push). Demande les notifications au premier abonnement. #}
+<button type="button" class="btn-suivre rounded-full px-4 py-1.5 text-sm font-bold {{ 'bg-white/15 text-white' if suivi else 'bg-rose-600 text-white' }}"
+        data-url="{{ url_for('live.suivre', boutique_id=b.id) }}" data-suivi="{{ '1' if suivi else '' }}" data-cle="{{ cle_push or '' }}">
+  {{ 'Abonné ✓' if suivi else 'S’abonner' }}
+</button>
+<span class="text-xs text-slate-300"><b class="nb-abonnes">{{ abonnes }}</b> abonné{{ 's' if abonnes != 1 }}</span>
+<script>
+(function () {
+  if (window.__suivreBranche) return; window.__suivreBranche = true;
+  document.addEventListener('click', async function (e) {
+    const btn = e.target.closest('.btn-suivre');
+    if (!btn) return;
+    const oui = btn.dataset.suivi !== '1';
+    let push = null;
+    if (oui && window.Nouveautes && Nouveautes.possible && btn.dataset.cle) {
+      try { push = await Nouveautes.abonnementPush(btn.dataset.cle, true); } catch (x) { push = null; }
+    }
+    const jeton = (document.querySelector('meta[name=csrf-token]') || {}).content || '';
+    const r = await fetch(btn.dataset.url, { method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': jeton }, body: JSON.stringify({ suivre: oui, push: push }) });
+    if (!r.ok) return;
+    const d = await r.json();
+    document.querySelectorAll('.btn-suivre[data-url="' + btn.dataset.url + '"]').forEach(function (b2) {
+      b2.dataset.suivi = d.suivi ? '1' : '';
+      b2.textContent = d.suivi ? 'Abonné ✓' : 'S’abonner';
+      b2.className = 'btn-suivre rounded-full px-4 py-1.5 text-sm font-bold ' + (d.suivi ? 'bg-white/15 text-white' : 'bg-rose-600 text-white');
+    });
+    document.querySelectorAll('.nb-abonnes').forEach(function (s) { s.textContent = d.abonnes; });
+  });
+})();
+</script>

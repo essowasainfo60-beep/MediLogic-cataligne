@@ -42,6 +42,8 @@ app.register_blueprint(boutique_bp, url_prefix='/boutique')
 app.register_blueprint(client_bp, url_prefix='/')
 from live_routes import live_bp  # noqa: E402
 app.register_blueprint(live_bp, url_prefix='/live')
+import lives_social  # noqa: E402
+lives_social.demarrer_taches(app)   # rappels « le live commence dans 15 min » (serveur en ligne)
 # API appelée par Ma Boutik (serveur à serveur, protégée par la clé de la boutique, pas de formulaire)
 from client_routes import synchro_maboutik as _vue_synchro
 csrf.exempt(_vue_synchro)

@@ -119,7 +119,10 @@ def visible(article):
     """L'article peut-il être commandé en ligne ? (en ligne, ou montré dans un live à venir / en direct)"""
     if article.en_ligne:
         return True
-    for live in Live.query.filter(Live.boutique_id == article.boutique_id, Live.statut.in_(('prevu', 'en_direct'))).all():
+    limite = datetime.utcnow() - timedelta(days=14)
+    for live in Live.query.filter(Live.boutique_id == article.boutique_id, Live.statut.in_(('prevu', 'en_direct', 'termine'))).all():
+        if live.statut == 'termine' and (not live.lien or not live.fin or live.fin < limite or live.interrompu):
+            continue
         if article.id in (live.articles or []):
             return True
     return False

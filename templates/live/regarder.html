@@ -10,6 +10,7 @@
 <link rel="icon" href="/static/icons/icon-192.png">
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<script src="{{ url_for('static', filename='nouveautes.js') }}"></script>
 <style>
   body { background: #0b0f19; color: #f1f5f9; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
   .coeur-vol { position: fixed; right: 28px; bottom: 120px; font-size: 26px; pointer-events: none; animation: vol 1.6s ease-out forwards; }
@@ -23,10 +24,10 @@
 <header class="sticky top-0 z-30 bg-[#0b0f19]/95 backdrop-blur border-b border-white/10">
   <div class="max-w-xl mx-auto px-3 py-2 flex items-center gap-2">
     <a href="{{ url_for('live.accueil') }}" class="font-extrabold text-rose-400 text-sm shrink-0" aria-label="Tous les lives">{{ nom_appli }}</a>
-    <span class="flex-1 min-w-0 flex items-center gap-1">
+    <a href="{{ url_for('live.profil', boutique_id=b.id) }}" class="flex-1 min-w-0 flex items-center gap-1">
       <span class="font-bold truncate">{{ b.nom_boutique }}</span>
       {% with b=b, taille=15 %}{% include '_certifie.html' %}{% endwith %}
-    </span>
+    </a>
     <span id="badge" class="text-xs font-extrabold rounded-md px-2 py-1 {{ 'bg-red-600' if live.statut == 'en_direct' else 'bg-white/15' }}">{{ 'LIVE' if live.statut == 'en_direct' else statuts[live.statut] }}</span>
     <span class="text-xs text-slate-300 whitespace-nowrap"><i class="fas fa-eye"></i> <span id="nbSpect">0</span></span>
     <button type="button" id="btnPartager" class="text-slate-200 px-1" aria-label="Partager ce live"><i class="fas fa-share"></i></button>
@@ -35,7 +36,10 @@
 </header>
 
 <main class="max-w-xl mx-auto px-3 space-y-3 pt-3">
-  <h1 class="text-lg font-extrabold leading-tight">{{ live.titre }}</h1>
+  <div class="flex items-center justify-between gap-2">
+    <h1 class="text-lg font-extrabold leading-tight">{{ live.titre }}</h1>
+    <span class="flex items-center gap-2 shrink-0">{% include 'live/_suivre.html' %}</span>
+  </div>
   {% if live.interrompu %}
   <p class="text-sm font-semibold bg-red-600 text-white rounded-xl px-3 py-2"><i class="fas fa-ban mr-1"></i> Ce live a été interrompu car il ne respecte pas les règles de la communauté.</p>
   {% endif %}

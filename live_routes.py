@@ -7,6 +7,8 @@ from flask_login import login_required
 
 import lives
 import lives_vente
+import lives_social
+import notifications
 import messages_whatsapp as msg
 import modules_boutique
 import stock
@@ -302,6 +304,41 @@ def manifeste():
     return Response(json.dumps(m, ensure_ascii=False), mimetype='application/manifest+json')
 
 
+@live_bp.route('/boutique/<int:boutique_id>/suivre', methods=['POST'])
+def suivre(boutique_id):
+    """S'abonner / se désabonner d'une boutique (et recevoir ses lives en notification si le téléphone l'accepte)."""
+    b = db.session.get(Boutique, boutique_id)
+    if not b or not b.active or 'live' not in modules_boutique.actifs(b):
+        abort(404)
+    d = request.get_json(silent=True) or {}
+    n = lives_social.suivre(b, _cle_spectateur(), bool(d.get('suivre', True)), d.get('push'))
+    return jsonify(suivi=bool(d.get('suivre', True)), abonnes=n)
+
+
+@live_bp.route('/boutique/<int:boutique_id>')
+def profil(boutique_id):
+    """Profil d'une boutique : abonnés, lives en direct / à venir / replays, lien du catalogue."""
+    import moderation
+    b = db.session.get(Boutique, boutique_id)
+    if not b or not b.active or 'live' not in modules_boutique.actifs(b) or moderation.compte_bloque(b):
+        return render_template('client/lien_invalide.html'), 404
+    tous = [l for l in Live.query.filter_by(boutique_id=b.id).order_by(Live.created_at.desc()).limit(40).all()
+            if not l.interrompu and not l.en_revue]
+    return render_template('live/profil.html', b=b, en_direct=[l for l in tous if l.statut == 'en_direct'],
+                           a_venir=[l for l in tous if l.statut == 'prevu'],
+                           replays=[l for l in tous if l.statut == 'termine' and l.lien][:12],
+                           suivi=lives_social.suit(b.id, _cle_spectateur()), abonnes=lives_social.nb_abonnes(b.id),
+                           nom_appli=lives.NOM_APPLI, cle_push=notifications.cles_vapid()[0],
+                           catalogue='catalogue' in modules_boutique.actifs(b))
+
+
+@live_bp.route('/moi')
+def moi():
+    """Mon espace : boutiques suivies, mon prénom pour les commentaires, mes commandes."""
+    return render_template('live/moi.html', suivies=lives_social.boutiques_suivies(_cle_spectateur()),
+                           nom_appli=lives.NOM_APPLI, actifs=modules_boutique.actifs)
+
+
 @live_bp.route('/partager')
 def partager():
     """Faire connaître l'application : QR code à imprimer, WhatsApp, mode d'emploi pour l'installer."""
@@ -324,7 +361,9 @@ def accueil():
     a_venir = sorted([l for l in visibles if l.statut == 'prevu'], key=lambda l: l.prevu_le or l.created_at)[:20]
     replays = [l for l in visibles if l.statut == 'termine' and l.lien and l.fin
                and (datetime.utcnow() - l.fin).days < 14][:20]
-    return render_template('live/accueil.html', en_direct=en_direct, a_venir=a_venir, replays=replays,
+    suivies = {b.id for b in lives_social.boutiques_suivies(session.get('lv_cle'))}
+    mes_lives = [l for l in en_direct + a_venir if l.boutique_id in suivies]
+    return render_template('live/accueil.html', en_direct=en_direct, a_venir=a_venir, replays=replays, mes_lives=mes_lives,
                            nom_appli=lives.NOM_APPLI, spectateurs={l.id: lives.spectateurs(l) for l in en_direct})
 
 
@@ -339,6 +378,8 @@ def regarder(code):
     reserves = stock.reserves(live.boutique_id)
     fiches = [lives.fiche_article(a, reserves) for a in lives.articles_du_live(live)]
     return render_template('live/regarder.html', live=live, b=live.boutique, integ=lives.integration(live),
+                           suivi=lives_social.suit(live.boutique_id, session.get('lv_cle')),
+                           abonnes=lives_social.nb_abonnes(live.boutique_id), cle_push=notifications.cles_vapid()[0],
                            fiches=fiches, nom_appli=lives.NOM_APPLI, statuts=lives.STATUTS,
                            plateforme=lives.PLATEFORMES.get(live.plateforme or '', 'le live'),
                            motifs=__import__('moderation').MOTIFS)

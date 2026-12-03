@@ -1095,6 +1095,17 @@ class LiveMessage(db.Model):
     live = db.relationship('Live', backref=db.backref('messages', cascade='all, delete-orphan', lazy='dynamic'))
 
 
+class AbonneLive(db.Model):
+    """Abonné d'une boutique sur LivraLive (téléphone reconnu par une clé anonyme), comme « S'abonner » sur TikTok."""
+    __tablename__ = 'abonnes_live'
+    __table_args__ = (db.UniqueConstraint('boutique_id', 'cle', name='uq_abonne_live'),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    boutique_id = db.Column(db.Integer, db.ForeignKey('boutiques.id', ondelete='CASCADE'), nullable=False, index=True)
+    cle = db.Column(db.String(32), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
 class LiveSpectateur(db.Model):
     __tablename__ = 'lives_spectateurs'
     __table_args__ = (db.UniqueConstraint('live_id', 'cle', name='uq_live_spectateur'),)
