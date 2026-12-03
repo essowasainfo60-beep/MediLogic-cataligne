@@ -18,6 +18,8 @@ import stock
 import demandes
 import modules_boutique
 import lives
+import lives_vente
+import lives_vente
 from models import db, Boutique, Article, Commande, Photo, Zone, Livreur, enregistrer_avec_numero
 
 client_bp = Blueprint('client', __name__)
@@ -287,6 +289,17 @@ def ajouter_panier():
                 break
     cle = str(article.id) + (('-' + hashlib.md5(choix.encode()).hexdigest()[:8]) if choix else '') \
         + (f'-p{index_photo}' if index_photo else '')
+    # Prix flash d'un live en cours (le client regarde le live) : ligne à part, au prix flash
+    flash_live = lives_vente.flash_pour(session.get('live_id'), article)
+    if flash_live:
+        live_f, f = flash_live
+        erreur_flash = lives_vente.consommer_flash(live_f, quantite)
+        if erreur_flash:
+            if veut_json:
+                return jsonify(success=False, message=erreur_flash), 400
+            flash(erreur_flash, 'danger')
+            return redirect(url_for('client.catalogue', code=visitee.lien_public))
+        cle += '-flash'
     if cle in panier:
         panier[cle]['quantite'] += quantite
     else:
@@ -303,6 +316,10 @@ def ajouter_panier():
             'photo_num': index_photo + 1 if len(photos) > 1 else None,   # n° de la photo choisie (sur plusieurs)
             'photos_total': len(photos),
         }
+        if flash_live:
+            panier[cle]['prix'] = flash_live[1]['prix']
+            panier[cle]['flash'] = {'live_id': flash_live[0].id,
+                                    'jusqua': (flash_live[1]['fin_dt'] + lives_vente.GARDE_FLASH).isoformat()}
 
     session['panier'] = panier
     session.modified = True
@@ -326,6 +343,12 @@ def rafraichir_panier(panier):
             messages.append(f"« {item['nom']} » n'est plus proposé dans ce choix : retiré de votre panier.")
             continue
         prix = article.prix_de(variante)
+        if item.get('flash'):                                   # prix flash du live : gardé le temps de commander
+            try:
+                if datetime.utcnow() < datetime.fromisoformat(item['flash']['jusqua']):
+                    prix = float(item['prix'])
+            except (KeyError, ValueError, TypeError):
+                pass
         if abs(prix - float(item['prix'])) > 0.001:
             messages.append(f"Le prix de « {item['nom']} » a changé : {msg.fcfa(prix)} (au lieu de {msg.fcfa(item['prix'])}).")
             item = dict(item, prix=prix)

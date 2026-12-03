@@ -222,9 +222,13 @@ def mettre_a_jour_schema():
             conn.execute(text("ALTER TABLE discussions ADD COLUMN equipe VARCHAR(30)"))
         if inspecteur.has_table('lives'):
             colonnes_lives = {c['name'] for c in inspecteur.get_columns('lives')}
-            for nom, definition in [('en_revue', 'BOOLEAN NOT NULL DEFAULT FALSE'), ('interrompu', 'BOOLEAN NOT NULL DEFAULT FALSE')]:
+            for nom, definition in [('en_revue', 'BOOLEAN NOT NULL DEFAULT FALSE'), ('interrompu', 'BOOLEAN NOT NULL DEFAULT FALSE'),
+                                    ('flash', 'JSON'), ('promo_code', 'VARCHAR(30)'), ('auto_reponses', 'BOOLEAN NOT NULL DEFAULT TRUE'),
+                                    ('gagnant', 'JSON'), ('rappel_envoye', 'BOOLEAN NOT NULL DEFAULT FALSE'), ('sponsorise_jusqua', 'TIMESTAMP')]:
                 if nom not in colonnes_lives:
                     conn.execute(text(f'ALTER TABLE lives ADD COLUMN {nom} {definition}'))
+        if inspecteur.has_table('lives_messages') and 'achat_article_id' not in {c['name'] for c in inspecteur.get_columns('lives_messages')}:
+            conn.execute(text('ALTER TABLE lives_messages ADD COLUMN achat_article_id INTEGER'))
         if inspecteur.has_table('paiements_abonnement') and 'verifie' not in {c['name'] for c in inspecteur.get_columns('paiements_abonnement')}:
             # paiements déjà enregistrés (par l'administrateur) : considérés comme vérifiés
             conn.execute(text("ALTER TABLE paiements_abonnement ADD COLUMN verifie BOOLEAN NOT NULL DEFAULT TRUE"))

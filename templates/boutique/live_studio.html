@@ -41,6 +41,47 @@
         <p class="text-xs text-gray-600 break-all">Lien {{ nom_appli }} : <b>{{ lien_public }}</b> · à dire pendant le live : code <b class="font-mono">{{ live.code }}</b></p>
     </div>
 
+    <!-- Outils de vente -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white border border-gray-200 rounded-2xl p-4 space-y-3">
+            <p class="font-bold text-gray-900">⚡ Prix flash</p>
+            {% if flash %}
+            <p class="text-sm bg-red-50 text-red-800 rounded-xl px-3 py-2">En cours : <b>{{ fcfa(flash.prix) }}</b> sur l’article à l’écran · fin dans <b id="flashReste">{{ flash.secondes // 60 }} min</b>{% if flash.restant is not none %} · reste <b id="flashStock">{{ flash.restant }}</b>{% endif %}</p>
+            <form method="POST" action="{{ url_for('boutique.live_flash_stop', live_id=live.id) }}"><button class="text-sm font-semibold text-red-700">Arrêter le prix flash</button></form>
+            {% else %}
+            <form method="POST" action="{{ url_for('boutique.live_flash', live_id=live.id) }}" class="grid grid-cols-3 gap-2 text-sm">
+                <label class="col-span-3 text-gray-700">Article
+                    <select name="article_id" class="mt-1 block w-full border border-gray-300 rounded-xl px-2 py-2">
+                        {% for a in articles %}<option value="{{ a.id }}" {{ 'selected' if a.id == live.epingle_id }}>n°{{ a.numero }} {{ a.nom }} ({{ fcfa(a.prix) }})</option>{% endfor %}
+                    </select></label>
+                <label class="text-gray-700">Prix flash<input name="prix" type="number" min="1" required class="mt-1 block w-full border border-gray-300 rounded-xl px-2 py-2"></label>
+                <label class="text-gray-700">Minutes<input name="minutes" type="number" min="1" max="120" value="5" required class="mt-1 block w-full border border-gray-300 rounded-xl px-2 py-2"></label>
+                <label class="text-gray-700">Pièces<input name="quantite" type="number" min="1" placeholder="illimité" class="mt-1 block w-full border border-gray-300 rounded-xl px-2 py-2"></label>
+                <button class="col-span-3 bg-red-600 text-white rounded-xl py-2.5 font-bold">Lancer le prix flash</button>
+            </form>
+            {% endif %}
+        </div>
+        <div class="bg-white border border-gray-200 rounded-2xl p-4 space-y-3 text-sm">
+            <p class="font-bold text-gray-900">🎁 Code promo du live</p>
+            <form method="POST" action="{{ url_for('boutique.live_promo', live_id=live.id) }}" class="flex gap-2">
+                <select name="code" class="flex-1 border border-gray-300 rounded-xl px-2 py-2">
+                    <option value="">Aucun</option>
+                    {% for p in promos %}<option value="{{ p.code }}" {{ 'selected' if p.code == live.promo_code }}>{{ p.code }} ({{ '-' ~ (p.valeur|int) ~ ' %' if p.type == 'pourcentage' else '-' ~ fcfa(p.valeur) }})</option>{% endfor %}
+                </select>
+                <button class="bg-amber-700 text-white rounded-xl px-3 font-semibold">Afficher</button>
+            </form>
+            {% if not promos %}<p class="text-xs text-gray-600">Créez d’abord un code dans <a href="{{ url_for('boutique.codes_promo') }}" class="text-purple-700 font-semibold">Codes promo</a> (ex. LIVE10).</p>{% endif %}
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+                <form method="POST" action="{{ url_for('boutique.live_auto', live_id=live.id) }}">
+                    <button class="rounded-xl px-3 py-2 font-semibold border {{ 'bg-green-50 border-green-300 text-green-800' if live.auto_reponses else 'bg-white border-gray-300 text-gray-700' }}">🤖 Réponses auto : {{ 'oui' if live.auto_reponses else 'non' }}</button>
+                </form>
+                <button type="button" id="btnTirage" class="rounded-xl px-3 py-2 font-semibold bg-emerald-700 text-white">🎉 Tirage au sort</button>
+            </div>
+            <p class="text-xs text-gray-600">Réponses auto : « prix ? », « dispo ? », « livraison ? » reçoivent une réponse tout de suite. Commande par commentaire : vos clients écrivent « J’achète 3 » (ou « je prends 3 XL rouge x2 »).</p>
+            <p id="fansStudio" class="text-xs text-gray-700"></p>
+        </div>
+    </div>
+
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <!-- Article à l'écran -->
         <div class="bg-white border border-gray-200 rounded-2xl p-4">
@@ -121,7 +162,7 @@
             });
             fil.appendChild(p);
         }
-        p.querySelector('.nom').textContent = m.nom + (m.boutique ? ' (vous)' : '') + ' :';
+        p.querySelector('.nom').textContent = (m.achat ? '🛒 ' : '') + m.nom + (m.boutique ? ' (vous)' : '') + ' :';
         p.querySelector('.txt').textContent = m.texte;
         p.style.opacity = m.masque ? .4 : 1;
         p.classList.toggle('bg-rose-50', !!m.boutique);
@@ -138,6 +179,9 @@
             document.getElementById('nbCoeurs').textContent = d.coeurs;
             document.getElementById('nbCmd').textContent = d.bilan.commandes;
             document.getElementById('montantCmd').textContent = f(d.bilan.montant);
+            const fans = (d.fans.commentateurs || []).map((x) => x.nom + ' (' + x.n + ')');
+            const ach = (d.fans.acheteurs || []).map((x) => x.nom);
+            document.getElementById('fansStudio').textContent = (fans.length ? '🔥 Top fans : ' + fans.join(', ') : '') + (ach.length ? ' · 🛍️ Meilleurs acheteurs : ' + ach.join(', ') : '');
             const enBas = fil.scrollTop + fil.clientHeight >= fil.scrollHeight - 20;
             d.messages.forEach((m) => { ligne(m); dernier = Math.max(dernier, m.id); });
             if (enBas) fil.scrollTop = fil.scrollHeight;
@@ -156,6 +200,13 @@
         if (!t.value.trim()) return;
         await fetch(URL_MESSAGE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texte: t.value }) });
         t.value = ''; rafraichir();
+    });
+    document.getElementById('btnTirage').addEventListener('click', async () => {
+        if (!confirm('Tirer au sort un gagnant parmi les spectateurs qui ont commenté ou commandé ?')) return;
+        const r = await fetch({{ url_for('boutique.live_tirage', live_id=live.id)|tojson }}, { method: 'POST', headers: { 'Accept': 'application/json' } });
+        const d = await r.json();
+        alert(d.gagnant ? '🎉 Gagnant : ' + d.gagnant : 'Personne n’a encore commenté ou commandé.');
+        rafraichir();
     });
     rafraichir();
     setInterval(rafraichir, 3000);

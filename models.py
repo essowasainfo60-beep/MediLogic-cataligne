@@ -1021,6 +1021,12 @@ class Live(db.Model):
     spectateurs_max = db.Column(db.Integer, nullable=False, default=0)
     en_revue = db.Column(db.Boolean, nullable=False, default=False)      # signalé plusieurs fois : retiré du fil, à vérifier
     interrompu = db.Column(db.Boolean, nullable=False, default=False)    # coupé par la modération
+    flash = db.Column(db.JSON, nullable=True)                             # prix flash en cours (lives_vente.py)
+    promo_code = db.Column(db.String(30), nullable=True)                  # code promo annoncé pendant le live
+    auto_reponses = db.Column(db.Boolean, nullable=False, default=True)   # répondre seul à « prix ? », « dispo ? »…
+    gagnant = db.Column(db.JSON, nullable=True)                           # dernier tirage au sort
+    rappel_envoye = db.Column(db.Boolean, nullable=False, default=False)  # rappel « le live commence dans 15 min »
+    sponsorise_jusqua = db.Column(db.DateTime, nullable=True)             # en tête du fil (payé à la plateforme)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     boutique = db.relationship('Boutique', backref=db.backref('lives', cascade='all, delete-orphan', lazy='dynamic'))
@@ -1083,6 +1089,7 @@ class LiveMessage(db.Model):
     de_boutique = db.Column(db.Boolean, nullable=False, default=False)
     masque = db.Column(db.Boolean, nullable=False, default=False)
     spectateur = db.Column(db.String(32), nullable=True)
+    achat_article_id = db.Column(db.Integer, nullable=True)            # commentaire d'achat (« J'achète 3 »)
     date = db.Column(db.DateTime, default=datetime.utcnow)
 
     live = db.relationship('Live', backref=db.backref('messages', cascade='all, delete-orphan', lazy='dynamic'))

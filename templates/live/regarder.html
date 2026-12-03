@@ -29,6 +29,7 @@
     </span>
     <span id="badge" class="text-xs font-extrabold rounded-md px-2 py-1 {{ 'bg-red-600' if live.statut == 'en_direct' else 'bg-white/15' }}">{{ 'LIVE' if live.statut == 'en_direct' else statuts[live.statut] }}</span>
     <span class="text-xs text-slate-300 whitespace-nowrap"><i class="fas fa-eye"></i> <span id="nbSpect">0</span></span>
+    <button type="button" id="btnPartager" class="text-slate-200 px-1" aria-label="Partager ce live"><i class="fas fa-share"></i></button>
     <button type="button" id="btnSignaler" class="text-slate-300 px-1" aria-label="Signaler ce live"><i class="fas fa-flag"></i></button>
   </div>
 </header>
@@ -58,6 +59,19 @@
     {% endif %}
   </div>
 
+  <!-- Tapoter pour aimer -->
+  {% if live.statut == 'en_direct' %}
+  <button type="button" id="zoneCoeurs" class="w-full rounded-2xl border border-white/10 bg-white/5 py-3 text-sm text-slate-200 select-none">
+    Tapotez ici pour envoyer des ❤ · <b id="nbCoeursZone">{{ live.coeurs or 0 }}</b>
+  </button>
+  {% endif %}
+  <div id="bandeauPromo" class="hidden rounded-2xl bg-amber-500/15 border border-amber-400/40 px-3 py-2 text-sm flex items-center justify-between gap-2">
+    <span>🎁 Code du live : <b id="promoCode" class="font-mono"></b> <span id="promoLib"></span></span>
+    <button type="button" id="copierPromo" class="text-xs font-bold bg-white/15 rounded-lg px-2 py-1">Copier</button>
+  </div>
+  <p id="bandeauGagnant" class="hidden rounded-2xl bg-emerald-500/15 border border-emerald-400/40 px-3 py-2 text-sm font-semibold"></p>
+  <p id="bandeauFans" class="hidden text-xs text-slate-300"></p>
+
   <!-- Article à l'écran -->
   <section id="carte" class="hidden bg-white text-gray-900 rounded-2xl p-3 shadow-xl">
     <div class="flex gap-3">
@@ -66,6 +80,7 @@
         <p class="text-xs font-bold text-rose-700" id="cEtiquette">À l’écran maintenant</p>
         <p id="cNom" class="font-extrabold leading-tight"></p>
         <p id="cPrix" class="text-xl font-extrabold text-gray-900"></p>
+        <p id="cFlash" class="hidden text-sm font-bold text-white bg-red-600 rounded-lg px-2 py-1 mt-1"></p>
         <p id="cEpuise" class="hidden text-sm font-bold text-red-700">Épuisé</p>
       </div>
     </div>
@@ -200,6 +215,33 @@
     else toast(d.message || 'Impossible d’ajouter cet article');
   });
   function majPanier(n) { const e = $('nbPanier'); e.textContent = n; e.classList.toggle('hidden', !n); }
+
+  // ---- Prix flash (compte à rebours) ----
+  let flashEtat = null, flashFin = 0;
+  function majFlash() {
+    const a = affiche, el = $('cFlash');
+    const actif = flashEtat && a && flashEtat.article_id === a.id && Date.now() < flashFin;
+    if (!actif) { el.classList.add('hidden'); if (a) { $('cPrix').innerHTML = ''; $('cPrix').textContent = f(a.prix); } return; }
+    const s = Math.max(0, Math.round((flashFin - Date.now()) / 1000));
+    $('cPrix').innerHTML = '<span class="text-red-600"></span> <span class="text-sm text-gray-500 line-through"></span>';
+    $('cPrix').children[0].textContent = f(flashEtat.prix); $('cPrix').children[1].textContent = f(a.prix);
+    el.textContent = '⚡ Prix flash · encore ' + Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s'
+      + (flashEtat.restant != null ? ' · plus que ' + flashEtat.restant : '');
+    el.classList.remove('hidden');
+  }
+  setInterval(majFlash, 1000);
+
+  // ---- Partager le live ----
+  $('btnPartager').addEventListener('click', async () => {
+    const donnees = { title: document.title, text: {{ ('🔴 ' ~ b.nom_boutique ~ ' : ' ~ live.titre)|tojson }}, url: location.href };
+    try { if (navigator.share) { await navigator.share(donnees); return; } } catch (e) { return; }
+    window.open('https://wa.me/?text=' + encodeURIComponent(donnees.text + ' ' + donnees.url), '_blank');
+  });
+  // ---- Code promo ----
+  const btnCopierPromo = $('copierPromo');
+  if (btnCopierPromo) btnCopierPromo.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('promoCode').textContent); toast('Code copié : collez-le en validant le panier'); } catch (e) {}
+  });
   fetch(URL_PANIER, { credentials: 'same-origin' }).then((r) => r.json()).then((d) => majPanier(d.panier_count)).catch(() => {});
 
   // ---- Commentaires, spectateurs, cœurs, article épinglé ----
@@ -244,11 +286,30 @@
       const enBas = fil.scrollTop + fil.clientHeight >= fil.scrollHeight - 20;
       d.messages.forEach((m) => { ajouterMessage(m); dernier = Math.max(dernier, m.id); });
       if (enBas) fil.scrollTop = fil.scrollHeight;
+      flashEtat = d.flash; flashFin = d.flash ? Date.now() + d.flash.secondes * 1000 : 0; majFlash();
+      if (d.promo) { $('promoCode').textContent = d.promo.code; $('promoLib').textContent = '(' + d.promo.libelle + ')'; }
+      $('bandeauPromo').classList.toggle('hidden', !d.promo);
+      if (d.gagnant) { $('bandeauGagnant').textContent = '🎉 Tirage au sort : bravo ' + d.gagnant.nom + ' !'; }
+      $('bandeauGagnant').classList.toggle('hidden', !d.gagnant);
+      const fans = (d.fans && d.fans.commentateurs || []).map((x) => x.nom);
+      $('bandeauFans').textContent = fans.length ? '🔥 Top fans : ' + fans.join(', ') : '';
+      $('bandeauFans').classList.toggle('hidden', !fans.length);
+      if ($('nbCoeursZone')) $('nbCoeursZone').textContent = d.coeurs;
       if (d.epingle_id && d.epingle_id !== epingle) {
         epingle = d.epingle_id;
         if (Date.now() - choixManuel > 20000) montrer(epingle);   // la boutique montre un autre article
       }
     } catch (e) {}
+  }
+  async function acheterDepuisCommentaire(a) {
+    montrer(a.article_id, true);
+    if (!a.complet) { toast('Choisissez la taille / couleur puis « Commander »'); $('carte').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    const fd = new FormData(); fd.append('article_id', a.article_id); fd.append('quantite', a.quantite);
+    Object.entries(a.options || {}).forEach(([o, v]) => fd.append('option_' + o, v));
+    const r = await post(URL_AJOUT, fd, false);
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && d.success) { toast('🛒 n°' + a.numero + ' ajouté à votre panier (x' + a.quantite + ')'); majPanier(d.panier_count); }
+    else toast(d.message || 'Article indisponible');
   }
   const form = $('formMsg');
   if (form) form.addEventListener('submit', async (e) => {
@@ -260,7 +321,7 @@
     if (!nom) { nom = (prompt('Votre prénom (affiché avec vos commentaires) :') || '').trim().slice(0, 40) || 'Client'; try { localStorage.setItem('lv_nom', nom); } catch (x) {} }
     const r = await post(URL_MSG, { texte: texte, nom: nom }, true);
     const d = await r.json().catch(() => ({}));
-    if (r.ok) { champ.value = ''; rafraichir(); } else toast(d.message || 'Message non envoyé');
+    if (r.ok) { champ.value = ''; rafraichir(); if (d.achat) acheterDepuisCommentaire(d.achat); } else toast(d.message || 'Message non envoyé');
   });
   const btnCoeur = $('coeur');
   let enAttente = 0, minuteur = null;
@@ -270,6 +331,8 @@
     enAttente++; clearTimeout(minuteur);
     minuteur = setTimeout(() => { post(URL_COEUR, { n: enAttente }, true); enAttente = 0; }, 800);
   });
+  const zone = $('zoneCoeurs');
+  if (zone && btnCoeur) zone.addEventListener('click', () => btnCoeur.click());
   rafraichir();
   setInterval(rafraichir, 3000);
 })();

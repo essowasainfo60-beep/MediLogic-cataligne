@@ -6,17 +6,19 @@ from flask import Blueprint, abort, flash, jsonify, redirect, render_template, r
 from flask_login import login_required
 
 import lives
+import lives_vente
 import messages_whatsapp as msg
 import modules_boutique
 import stock
 from boutique_routes import boutique_bp, boutique_connectee, qui, GESTION
-from models import db, Article, Boutique, Live
+from models import db, Article, Boutique, CodePromo, Live
 from urllib.parse import quote
 
 live_bp = Blueprint('live', __name__)
 
 STUDIO = {'lives_liste', 'lives_creer', 'live_studio', 'live_modifier', 'live_demarrer', 'live_terminer', 'live_epingler',
-          'live_etat', 'live_repondre', 'live_masquer', 'live_supprimer', 'live_bloquer'}
+          'live_etat', 'live_repondre', 'live_masquer', 'live_supprimer', 'live_bloquer', 'live_flash', 'live_flash_stop',
+          'live_promo', 'live_auto', 'live_tirage'}
 GESTION.update(STUDIO)           # gérant et gestionnaire (pas les vendeurs)
 
 
@@ -104,7 +106,9 @@ def live_studio(live_id):
                            tous=Article.query.filter_by(boutique_id=b.id, archive=False).order_by(Article.numero).all(),
                            lien_public=lien_public, lien_partage='https://wa.me/?text=' + quote(texte),
                            texte_partage=texte, statuts=lives.STATUTS, plateformes=lives.PLATEFORMES,
-                           integ=lives.integration(live), nom_appli=lives.NOM_APPLI, fcfa=_fcfa)
+                           integ=lives.integration(live), nom_appli=lives.NOM_APPLI, fcfa=_fcfa,
+                           flash=lives_vente.flash_actif(live),
+                           promos=CodePromo.query.filter_by(boutique_id=b.id, actif=True).order_by(CodePromo.code).all())
 
 
 @boutique_bp.route('/lives/<int:live_id>/modifier', methods=['POST'])
@@ -162,10 +166,12 @@ def live_epingler(live_id):
 def live_etat(live_id):
     live = _live_boutique(live_id)
     ms = lives.messages(live, request.args.get('depuis', type=int) or 0, avec_masques=True)
+    f = lives_vente.flash_actif(live)
     return jsonify(statut=live.statut, spectateurs=lives.spectateurs(live), coeurs=live.coeurs or 0,
-                   epingle_id=live.epingle_id, bilan=lives.bilan(live),
+                   epingle_id=live.epingle_id, bilan=lives.bilan(live), fans=lives_vente.top_fans(live),
+                   flash={'secondes': f['secondes'], 'restant': f.get('restant')} if f else None,
                    messages=[{'id': m.id, 'nom': m.nom, 'texte': m.texte, 'boutique': m.de_boutique, 'masque': m.masque,
-                              'heure': m.date.strftime('%H:%M')} for m in ms])
+                              'achat': bool(m.achat_article_id), 'heure': m.date.strftime('%H:%M')} for m in ms])
 
 
 @boutique_bp.route('/lives/<int:live_id>/message', methods=['POST'])
@@ -185,6 +191,59 @@ def live_masquer(live_id, message_id):
     m.masque = not m.masque
     db.session.commit()
     return jsonify(success=True, masque=m.masque)
+
+
+@boutique_bp.route('/lives/<int:live_id>/flash', methods=['POST'])
+@login_required
+def live_flash(live_id):
+    live = _live_boutique(live_id)
+    f = request.form
+    erreur = lives_vente.lancer_flash(live, f.get('article_id', type=int) or live.epingle_id, f.get('prix'), f.get('minutes'), f.get('quantite'))
+    flash(erreur or '⚡ Prix flash lancé : il s’affiche chez vos clients avec le compte à rebours.', 'danger' if erreur else 'success')
+    return redirect(url_for('boutique.live_studio', live_id=live.id))
+
+
+@boutique_bp.route('/lives/<int:live_id>/flash/stop', methods=['POST'])
+@login_required
+def live_flash_stop(live_id):
+    live = _live_boutique(live_id)
+    lives_vente.arreter_flash(live)
+    flash('Prix flash arrêté', 'success')
+    return redirect(url_for('boutique.live_studio', live_id=live.id))
+
+
+@boutique_bp.route('/lives/<int:live_id>/promo', methods=['POST'])
+@login_required
+def live_promo(live_id):
+    live = _live_boutique(live_id)
+    code = (request.form.get('code') or '').strip().upper()
+    if code and not CodePromo.query.filter_by(boutique_id=live.boutique_id, code=code, actif=True).first():
+        flash('Code promo inconnu ou inactif : créez-le d’abord dans « Codes promo ».', 'danger')
+    else:
+        live.promo_code = code or None
+        db.session.commit()
+        flash(f'Code « {code} » affiché pendant le live' if code else 'Code promo retiré', 'success')
+    return redirect(url_for('boutique.live_studio', live_id=live.id))
+
+
+@boutique_bp.route('/lives/<int:live_id>/auto', methods=['POST'])
+@login_required
+def live_auto(live_id):
+    live = _live_boutique(live_id)
+    live.auto_reponses = not live.auto_reponses
+    db.session.commit()
+    return redirect(url_for('boutique.live_studio', live_id=live.id))
+
+
+@boutique_bp.route('/lives/<int:live_id>/tirage', methods=['POST'])
+@login_required
+def live_tirage(live_id):
+    live = _live_boutique(live_id)
+    gagnant = lives_vente.tirage(live)
+    if request.is_json or request.accept_mimetypes.best == 'application/json':
+        return jsonify(success=bool(gagnant), gagnant=gagnant)
+    flash(f'🎉 Gagnant : {gagnant}' if gagnant else 'Personne n’a encore commenté ou commandé.', 'success' if gagnant else 'warning')
+    return redirect(url_for('boutique.live_studio', live_id=live.id))
 
 
 @boutique_bp.route('/lives/<int:live_id>/message/<int:message_id>/bloquer', methods=['POST'])
@@ -292,7 +351,15 @@ def etat(code):
         return jsonify(statut='introuvable'), 404
     n = lives.presence(live, _cle_spectateur()) if live.statut == 'en_direct' else lives.spectateurs(live)
     ms = lives.messages(live, request.args.get('depuis', type=int) or 0)
+    f = lives_vente.flash_actif(live)
+    promo = None
+    if live.promo_code:
+        p = CodePromo.query.filter_by(boutique_id=live.boutique_id, code=live.promo_code, actif=True).first()
+        if p:
+            promo = {'code': p.code, 'libelle': (f"-{p.valeur:g} %" if p.type == 'pourcentage' else f"-{p.valeur:,.0f} F".replace(',', ' '))}
     return jsonify(statut=live.statut, spectateurs=n, coeurs=live.coeurs or 0, epingle_id=live.epingle_id,
+                   flash={'article_id': f['article_id'], 'prix': f['prix'], 'secondes': f['secondes'], 'restant': f.get('restant')} if f else None,
+                   promo=promo, gagnant=live.gagnant, fans=lives_vente.top_fans(live),
                    messages=[{'id': m.id, 'nom': m.nom, 'texte': m.texte, 'boutique': m.de_boutique} for m in ms])
 
 
@@ -303,7 +370,15 @@ def commenter(code):
         abort(404)
     d = request.get_json(silent=True) or request.form
     m, erreur = lives.poster(live, d.get('texte'), nom=d.get('nom'), cle=_cle_spectateur())
-    return jsonify(success=not erreur, message=erreur), (400 if erreur else 200)
+    if erreur:
+        return jsonify(success=False, message=erreur), 400
+    achat = lives_vente.intention_achat(live, m.texte)
+    if achat:
+        m.achat_article_id = achat['article_id']
+        db.session.commit()
+    else:
+        lives_vente.reponse_auto(live, m.texte)
+    return jsonify(success=True, achat=achat)
 
 
 @live_bp.route('/<code>/coeur', methods=['POST'])
