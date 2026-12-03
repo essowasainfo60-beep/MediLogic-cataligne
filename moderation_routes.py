@@ -1,6 +1,6 @@
 """Pages « Confiance et sécurité » : règles (publiques et à accepter), signalements des clients, console de
 modération (administrateur + boutique gestionnaire), sanctions et contestations côté boutique."""
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from flask import abort, flash, jsonify, redirect, render_template, request, session, url_for
 from flask_login import login_required
@@ -10,10 +10,11 @@ import moderation
 from boutique_routes import (boutique_bp, boutique_connectee, qui, gestion_requise, GESTION_ABONNEMENTS, GERANT_SEUL,
                              admin_connecte)
 from live_routes import live_bp, _cle_spectateur, _live_public
-from models import db, Avis, Boutique, Live, LiveMessage, Sanction, Signalement, VerificationIdentite
+from models import db, AbonneLive, Avis, Boutique, Commande, Live, LiveMessage, Sanction, Signalement, VerificationIdentite
 
 CONSOLE = {'moderation_console', 'moderation_boutique', 'moderation_sanctionner', 'moderation_lever', 'moderation_rejeter',
-           'moderation_contestation', 'moderation_certifier', 'moderation_couper_live'}
+           'moderation_contestation', 'moderation_certifier', 'moderation_couper_live', 'moderation_sponsoriser',
+           'moderation_stats'}
 GESTION_ABONNEMENTS.update(CONSOLE)
 GERANT_SEUL.update({'accepter_regles', 'contester_sanction'})
 
@@ -115,7 +116,7 @@ def moderation_console():
                 .order_by(Sanction.debut.desc()).all())
     en_direct = Live.query.filter_by(statut='en_direct').order_by(Live.debut.desc()).all()
     verifs = VerificationIdentite.query.filter_by(statut='en_attente').order_by(VerificationIdentite.date).all()
-    return render_template('boutique/moderation.html', ouverts=ouverts, verifs=verifs, lives_en_revue=lives_en_revue, contestations=contestations,
+    return render_template('boutique/moderation.html', ouverts=ouverts, verifs=verifs, now_utc=datetime.utcnow(), lives_en_revue=lives_en_revue, contestations=contestations,
                            en_cours=en_cours, en_direct=en_direct, motifs=moderation.MOTIFS, types=moderation.TYPES_SANCTION,
                            boutiques=Boutique.query.order_by(Boutique.nom_boutique).all(),
                            messages={m.id: m for m in LiveMessage.query.filter(LiveMessage.id.in_(
@@ -199,6 +200,53 @@ def moderation_certifier(boutique_id):
     moderation.certifier(b, request.form.get('certification'))
     flash(f"{b.nom_boutique} : certification « {moderation.CERTIFICATIONS.get(b.certification or '', '')} »", 'success')
     return redirect(url_for('boutique.moderation_boutique', boutique_id=b.id))
+
+
+@boutique_bp.route('/moderation/live/<int:live_id>/sponsoriser', methods=['POST'])
+@gestion_requise
+def moderation_sponsoriser(live_id):
+    """Mettre un live en tête du fil LivraLive pendant X jours (0 = retirer)."""
+    live = db.session.get(Live, live_id) or abort(404)
+    jours = request.form.get('jours', type=int) or 0
+    live.sponsorise_jusqua = datetime.utcnow() + timedelta(days=min(jours, 90)) if jours > 0 else None
+    db.session.commit()
+    flash(f'« {live.titre} » sponsorisé {jours} jour(s)' if jours > 0 else 'Sponsoring retiré', 'success')
+    return redirect(request.referrer or url_for('boutique.moderation_console'))
+
+
+@boutique_bp.route('/moderation/stats')
+@gestion_requise
+def moderation_stats():
+    """Statistiques de la plateforme LivraLive sur une période."""
+    jours = request.args.get('jours', type=int) or 30
+    jours = jours if jours in (1, 7, 30, 90, 365) else 30
+    depuis = datetime.utcnow() - timedelta(days=jours)
+    lives_p = Live.query.filter(Live.created_at >= depuis).all()
+    ids = [l.id for l in lives_p] or [0]
+    cmds = Commande.query.filter(Commande.live_id.in_(ids), Commande.statut != 'annulee').all()
+    par_boutique = {}
+    for c in cmds:
+        x = par_boutique.setdefault(c.boutique_id, {'montant': 0, 'commandes': 0})
+        x['montant'] += c.total or 0
+        x['commandes'] += 1
+    noms = {b.id: b.nom_boutique for b in Boutique.query.filter(Boutique.id.in_(list(par_boutique) or [0])).all()}
+    top = sorted(([noms.get(k, '?'), v['commandes'], v['montant']] for k, v in par_boutique.items()), key=lambda x: -x[2])[:10]
+    ventes_live = {}
+    for c in cmds:
+        ventes_live[c.live_id] = ventes_live.get(c.live_id, 0) + (c.total or 0)
+    top_lives = sorted(lives_p, key=lambda l: -(ventes_live.get(l.id, 0)))[:10]
+    chiffres = {
+        'lives': len(lives_p), 'diffuses': sum(1 for l in lives_p if l.debut),
+        'boutiques': len({l.boutique_id for l in lives_p}),
+        'spectateurs': sum(l.spectateurs_max or 0 for l in lives_p), 'coeurs': sum(l.coeurs or 0 for l in lives_p),
+        'commentaires': LiveMessage.query.filter(LiveMessage.live_id.in_(ids), LiveMessage.de_boutique.is_(False)).count(),
+        'commandes': len(cmds), 'montant': sum(c.total or 0 for c in cmds),
+        'abonnes': AbonneLive.query.filter(AbonneLive.created_at >= depuis).count(),
+        'signalements': Signalement.query.filter(Signalement.date >= depuis).count(),
+        'sanctions': Sanction.query.filter(Sanction.debut >= depuis).count(),
+    }
+    return render_template('boutique/moderation_stats.html', jours=jours, c=chiffres, top=top, top_lives=top_lives,
+                           ventes_live=ventes_live)
 
 
 @boutique_bp.route('/moderation/live/<int:live_id>/couper', methods=['POST'])

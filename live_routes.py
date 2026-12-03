@@ -359,13 +359,16 @@ def accueil():
                 .order_by(Live.debut.desc().nullslast(), Live.created_at.desc()).limit(120).all()
                 if l.boutique.active and 'live' in modules_boutique.actifs(l.boutique) and not l.en_revue
                 and not l.interrompu and not moderation.lives_bloques(l.boutique)]
-    en_direct = [l for l in visibles if l.statut == 'en_direct']
-    a_venir = sorted([l for l in visibles if l.statut == 'prevu'], key=lambda l: l.prevu_le or l.created_at)[:20]
+    maintenant = datetime.utcnow()
+    sponso = lambda l: bool(l.sponsorise_jusqua and l.sponsorise_jusqua > maintenant)
+    en_direct = sorted([l for l in visibles if l.statut == 'en_direct'], key=lambda l: not sponso(l))
+    a_venir = sorted([l for l in visibles if l.statut == 'prevu'], key=lambda l: (not sponso(l), l.prevu_le or l.created_at))[:20]
     replays = [l for l in visibles if l.statut == 'termine' and l.lien and l.fin
                and (datetime.utcnow() - l.fin).days < 14][:20]
     suivies = {b.id for b in lives_social.boutiques_suivies(session.get('lv_cle'))}
     mes_lives = [l for l in en_direct + a_venir if l.boutique_id in suivies]
     return render_template('live/accueil.html', en_direct=en_direct, a_venir=a_venir, replays=replays, mes_lives=mes_lives,
+                           sponsorises={l.id for l in en_direct + a_venir if sponso(l)},
                            nom_appli=lives.NOM_APPLI, spectateurs={l.id: lives.spectateurs(l) for l in en_direct})
 
 

@@ -45,6 +45,7 @@
       <span class="flex-1 min-w-0">
         <span class="flex items-center gap-1 font-bold truncate">{{ l.boutique.nom_boutique }} {% with b=l.boutique, taille=14 %}{% include '_certifie.html' %}{% endwith %}</span>
         <span class="block text-sm text-slate-300 truncate">{{ l.titre }}</span>
+        {% if l.id in sponsorises %}<span class="block text-[11px] font-bold text-amber-300">Sponsorisé</span>{% endif %}
       </span>
       <span class="text-right shrink-0"><span class="block text-xs font-extrabold bg-red-600 rounded-md px-2 py-0.5">LIVE</span><span class="block text-xs text-slate-300 mt-1"><i class="fas fa-eye"></i> {{ spectateurs[l.id] }}</span></span>
     </a>

@@ -124,6 +124,12 @@
         <div class="py-1.5 border-t border-gray-100 text-sm flex flex-wrap items-center gap-2">
             <span class="flex-1 min-w-0">{{ l.titre }} · {{ l.statut }}{% if l.interrompu %} · <b class="text-red-700">coupé</b>{% endif %}{% if l.en_revue %} · <b class="text-red-700">à vérifier</b>{% endif %}</span>
             <a href="{{ url_for('live.regarder', code=l.code) }}" target="_blank" rel="noopener" class="font-semibold text-purple-700">Voir</a>
+            {% if l.statut != 'termine' %}
+            <form method="POST" action="{{ url_for('boutique.moderation_sponsoriser', live_id=l.id) }}" class="flex items-center gap-1">
+                <select name="jours" class="border border-gray-300 rounded-lg px-1 py-1 text-xs"><option value="1">1 j</option><option value="3">3 j</option><option value="7">7 j</option><option value="0">retirer</option></select>
+                <button class="text-amber-700 font-semibold">{{ 'Sponsorisé ✓' if l.sponsorise_jusqua and l.sponsorise_jusqua > maintenant else 'Sponsoriser' }}</button>
+            </form>
+            {% endif %}
             {% if l.statut == 'en_direct' %}<form method="POST" action="{{ url_for('boutique.moderation_couper_live', live_id=l.id) }}"><button class="text-red-700 font-semibold">Couper</button></form>{% endif %}
         </div>
         {% endfor %}

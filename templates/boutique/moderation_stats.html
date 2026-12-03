@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Statistiques LivraLive{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto px-4 space-y-4 pb-24">
+    <a href="{{ url_for('boutique.moderation_console') }}" class="no-print inline-flex items-center gap-1 text-sm font-semibold text-gray-700"><i class="fas fa-arrow-left"></i> Modération</a>
+    <div class="flex flex-wrap items-end justify-between gap-2">
+        <h1 class="text-2xl font-extrabold text-gray-900"><i class="fas fa-chart-line text-rose-600 mr-1"></i> Statistiques LivraLive</h1>
+        <button type="button" onclick="window.print()" class="no-print bg-gray-800 text-white px-3 py-2 rounded-xl text-sm font-semibold"><i class="fas fa-print mr-1"></i> Imprimer</button>
+    </div>
+    <div class="no-print flex flex-wrap gap-2">
+        {% for j, lib in [(1, "Aujourd'hui"), (7, '7 jours'), (30, '30 jours'), (90, '3 mois'), (365, '1 an')] %}
+        <a href="{{ url_for('boutique.moderation_stats', jours=j) }}" class="rounded-full px-3 py-1.5 text-sm font-bold border {{ 'bg-gray-900 text-white border-gray-900' if j == jours else 'bg-white text-gray-700 border-gray-300' }}">{{ lib }}</a>
+        {% endfor %}
+    </div>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {% for lib, val in [('Lives créés', c.lives), ('Lives diffusés', c.diffuses), ('Boutiques actives', c.boutiques), ('Spectateurs (pics)', c.spectateurs),
+                            ('Cœurs', c.coeurs), ('Commentaires', c.commentaires), ('Nouveaux abonnés', c.abonnes), ('Commandes en live', c.commandes)] %}
+        <div class="bg-white border border-gray-200 rounded-2xl p-3"><p class="text-xs text-gray-600">{{ lib }}</p><p class="text-2xl font-extrabold">{{ val }}</p></div>
+        {% endfor %}
+        <div class="col-span-2 bg-green-800 text-white rounded-2xl p-3"><p class="text-xs text-green-100">Montant commandé pendant les lives</p><p class="text-2xl font-extrabold">{{ '{:,.0f}'.format(c.montant).replace(',', ' ') }} F</p></div>
+        <div class="bg-white border border-gray-200 rounded-2xl p-3"><p class="text-xs text-gray-600">Signalements</p><p class="text-2xl font-extrabold">{{ c.signalements }}</p></div>
+        <div class="bg-white border border-gray-200 rounded-2xl p-3"><p class="text-xs text-gray-600">Sanctions</p><p class="text-2xl font-extrabold">{{ c.sanctions }}</p></div>
+    </div>
+    <section class="bg-white border border-gray-200 rounded-2xl p-4">
+        <p class="font-bold text-gray-900 mb-2">Meilleures boutiques (ventes en live)</p>
+        {% for nom, n, montant in top %}
+        <div class="flex justify-between text-sm py-1.5 border-t border-gray-100"><span>{{ loop.index }}. {{ nom }} <span class="text-gray-600">({{ n }} commande{{ 's' if n > 1 }})</span></span><b>{{ '{:,.0f}'.format(montant).replace(',', ' ') }} F</b></div>
+        {% else %}<p class="text-sm text-gray-600">Pas encore de vente en live sur cette période.</p>{% endfor %}
+    </section>
+    <section class="bg-white border border-gray-200 rounded-2xl p-4">
+        <p class="font-bold text-gray-900 mb-2">Meilleurs lives</p>
+        {% for l in top_lives %}
+        <div class="flex justify-between gap-2 text-sm py-1.5 border-t border-gray-100"><span class="min-w-0 truncate">{{ l.boutique.nom_boutique }} · {{ l.titre }} <span class="text-gray-600">· 👀 {{ l.spectateurs_max }} · ❤ {{ l.coeurs }}</span></span><b class="whitespace-nowrap">{{ '{:,.0f}'.format(ventes_live.get(l.id, 0)).replace(',', ' ') }} F</b></div>
+        {% else %}<p class="text-sm text-gray-600">Aucun live sur cette période.</p>{% endfor %}
+    </section>
+</div>
+{% endblock %}

@@ -51,7 +51,8 @@
   <div class="rounded-2xl overflow-hidden bg-black border border-white/10">
     {% if integ and integ.type == 'iframe' %}
     <div class="relative w-full mx-auto" style="aspect-ratio: 9 / 16; max-height: 62vh;">
-      <iframe src="{{ integ.src }}" title="Vidéo du live" class="absolute inset-0 w-full h-full" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      <iframe id="video" data-src="{{ integ.src }}" title="Vidéo du live" class="absolute inset-0 w-full h-full" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      <button type="button" id="chargerVideo" class="hidden absolute inset-0 w-full h-full bg-black/80 text-white font-bold"><i class="fas fa-play mr-1"></i> Mode économie : touchez pour lancer la vidéo</button>
     </div>
     {% elif integ and integ.type == 'lien' %}
     <div class="p-6 text-center space-y-3">
@@ -66,6 +67,9 @@
     {% endif %}
   </div>
 
+  {% if integ and integ.type == 'iframe' %}
+  <label class="flex items-center justify-end gap-2 text-xs text-slate-300"><input type="checkbox" id="modeEco" class="h-4 w-4"> Économie de données (vidéo seulement si je la lance)</label>
+  {% endif %}
   <!-- Tapoter pour aimer -->
   {% if live.statut == 'en_direct' %}
   <button type="button" id="zoneCoeurs" class="w-full rounded-2xl border border-white/10 bg-white/5 py-3 text-sm text-slate-200 select-none">
@@ -222,6 +226,18 @@
     else toast(d.message || 'Impossible d’ajouter cet article');
   });
   function majPanier(n) { const e = $('nbPanier'); e.textContent = n; e.classList.toggle('hidden', !n); }
+
+  // ---- Économie de données : la vidéo ne se charge que si on la lance ----
+  const video = $('video');
+  if (video) {
+    let eco = false;
+    try { eco = localStorage.getItem('lv_eco') === '1'; } catch (e) {}
+    const lancer = () => { video.src = video.dataset.src; $('chargerVideo').classList.add('hidden'); };
+    $('modeEco').checked = eco;
+    if (eco) $('chargerVideo').classList.remove('hidden'); else lancer();
+    $('chargerVideo').addEventListener('click', lancer);
+    $('modeEco').addEventListener('change', (e) => { try { localStorage.setItem('lv_eco', e.target.checked ? '1' : '0'); } catch (x) {} });
+  }
 
   // ---- Prix flash (compte à rebours) ----
   let flashEtat = null, flashFin = 0;
