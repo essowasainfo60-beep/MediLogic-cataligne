@@ -58,6 +58,11 @@ class Boutique(UserMixin, db.Model):
     # Espace Mixx by Yas / Moov Money (Flooz) : voir momo.py
     momo_caisse = db.Column(db.String(10), nullable=True)          # 'separee' (défaut) ou 'boutique'
     modules = db.Column(db.JSON, nullable=True)                    # {'catalogue': bool, 'commandes'…} ; vide = tout (modules_boutique.py)
+    # Confiance et sécurité (moderation.py)
+    regles_version = db.Column(db.Integer, nullable=True)          # version des règles acceptée
+    regles_acceptees_le = db.Column(db.DateTime, nullable=True)
+    certification = db.Column(db.String(10), nullable=True)        # None = automatique, 'oui' accordée, 'non' retirée
+    spectateurs_bloques = db.Column(db.JSON, nullable=True)        # clés des spectateurs bloqués dans ses lives
     momo_seuil = db.Column(db.Integer, nullable=True)              # alerte « solde bas » (FCFA)
     momo_grilles = db.Column(db.JSON, nullable=True)               # {'mixx': [[max, frais], …], 'flooz': […]}
     momo_reglages = db.Column(db.JSON, nullable=True)              # {'marchand': {'mixx': bool…}, 'annulation_max': {'mixx': F…}}
@@ -1014,9 +1019,58 @@ class Live(db.Model):
     epingle_id = db.Column(db.Integer, nullable=True)                     # article mis en avant à l'écran
     coeurs = db.Column(db.Integer, nullable=False, default=0)
     spectateurs_max = db.Column(db.Integer, nullable=False, default=0)
+    en_revue = db.Column(db.Boolean, nullable=False, default=False)      # signalé plusieurs fois : retiré du fil, à vérifier
+    interrompu = db.Column(db.Boolean, nullable=False, default=False)    # coupé par la modération
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     boutique = db.relationship('Boutique', backref=db.backref('lives', cascade='all, delete-orphan', lazy='dynamic'))
+
+
+class Signalement(db.Model):
+    """Signalement d'un client (ou automatique) : un live, un commentaire ou une boutique (moderation.py)."""
+    __tablename__ = 'signalements'
+
+    id = db.Column(db.Integer, primary_key=True)
+    cible_type = db.Column(db.String(12), nullable=False)                 # live | message | boutique
+    boutique_id = db.Column(db.Integer, db.ForeignKey('boutiques.id', ondelete='CASCADE'), nullable=False, index=True)
+    live_id = db.Column(db.Integer, nullable=True, index=True)
+    message_id = db.Column(db.Integer, nullable=True)
+    motif = db.Column(db.String(20), nullable=False)
+    details = db.Column(db.Text, nullable=True)
+    contact = db.Column(db.String(120), nullable=True)
+    signaleur = db.Column(db.String(40), nullable=True)                   # clé anonyme du client, ou 'auto'
+    statut = db.Column(db.String(10), nullable=False, default='ouvert')   # ouvert | traite | rejete
+    decision = db.Column(db.String(120), nullable=True)
+    traite_par = db.Column(db.String(120), nullable=True)
+    traite_le = db.Column(db.DateTime, nullable=True)
+    date = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+
+    boutique = db.relationship('Boutique', backref=db.backref('signalements', cascade='all, delete-orphan', lazy='dynamic'))
+
+
+class Sanction(db.Model):
+    """Sanction d'une boutique : avertissement, lives suspendus, compte suspendu, bannissement (moderation.py)."""
+    __tablename__ = 'sanctions'
+
+    id = db.Column(db.Integer, primary_key=True)
+    boutique_id = db.Column(db.Integer, db.ForeignKey('boutiques.id', ondelete='CASCADE'), nullable=False, index=True)
+    type = db.Column(db.String(20), nullable=False)
+    motif = db.Column(db.String(20), nullable=False)
+    details = db.Column(db.Text, nullable=True)
+    debut = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+    fin = db.Column(db.DateTime, nullable=True)                           # None = sans fin (banni / jusqu'à nouvel ordre)
+    par = db.Column(db.String(120), nullable=True)
+    signalement_id = db.Column(db.Integer, nullable=True)
+    levee = db.Column(db.Boolean, nullable=False, default=False)
+    levee_le = db.Column(db.DateTime, nullable=True)
+    levee_par = db.Column(db.String(120), nullable=True)
+    levee_raison = db.Column(db.String(300), nullable=True)
+    appel_texte = db.Column(db.Text, nullable=True)
+    appel_statut = db.Column(db.String(12), nullable=True)                # en_attente | acceptee | refusee
+    appel_le = db.Column(db.DateTime, nullable=True)
+    appel_reponse = db.Column(db.Text, nullable=True)
+
+    boutique = db.relationship('Boutique', backref=db.backref('sanctions', cascade='all, delete-orphan', lazy='dynamic'))
 
 
 class LiveMessage(db.Model):

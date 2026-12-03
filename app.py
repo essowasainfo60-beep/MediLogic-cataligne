@@ -220,6 +220,11 @@ def mettre_a_jour_schema():
             conn.execute(text("ALTER TABLE discussions ADD COLUMN livreur_id INTEGER REFERENCES livreurs(id) ON DELETE CASCADE"))
         if inspecteur.has_table('discussions') and 'equipe' not in {c['name'] for c in inspecteur.get_columns('discussions')}:
             conn.execute(text("ALTER TABLE discussions ADD COLUMN equipe VARCHAR(30)"))
+        if inspecteur.has_table('lives'):
+            colonnes_lives = {c['name'] for c in inspecteur.get_columns('lives')}
+            for nom, definition in [('en_revue', 'BOOLEAN NOT NULL DEFAULT FALSE'), ('interrompu', 'BOOLEAN NOT NULL DEFAULT FALSE')]:
+                if nom not in colonnes_lives:
+                    conn.execute(text(f'ALTER TABLE lives ADD COLUMN {nom} {definition}'))
         if inspecteur.has_table('paiements_abonnement') and 'verifie' not in {c['name'] for c in inspecteur.get_columns('paiements_abonnement')}:
             # paiements déjà enregistrés (par l'administrateur) : considérés comme vérifiés
             conn.execute(text("ALTER TABLE paiements_abonnement ADD COLUMN verifie BOOLEAN NOT NULL DEFAULT TRUE"))
@@ -255,6 +260,8 @@ def mettre_a_jour_schema():
                                 ('derniere_synchro', 'TIMESTAMP'),
                                 ('formule', 'VARCHAR(20)'), ('essai_fin', 'DATE'),
                                 ('momo_caisse', 'VARCHAR(10)'), ('momo_seuil', 'INTEGER'), ('momo_grilles', 'JSON'), ('momo_reglages', 'JSON'), ('modules', 'JSON'),
+                                ('regles_version', 'INTEGER'), ('regles_acceptees_le', 'TIMESTAMP'), ('certification', 'VARCHAR(10)'),
+                                ('spectateurs_bloques', 'JSON'),
                                 ('abonnement_prix', 'FLOAT'), ('abonnement_debut', 'VARCHAR(7)'),
                                 ('derniere_activite', 'TIMESTAMP'), ('latitude', 'FLOAT'), ('longitude', 'FLOAT'),
                                 ('message_statut', 'TEXT'),

@@ -92,7 +92,9 @@
                     ('boutique.historique', 'fa-clock-rotate-left', 'Historique et export')]),
         ('Équipe', [('boutique.livreurs', 'fa-id-badge', 'Livreurs et zones'), ('boutique.vendeurs', 'fa-users', 'Équipe et accès')]),
         ('Ma boutique', [('boutique.partager', 'fa-share-nodes', 'Partager mon catalogue'), ('boutique.profil', 'fa-store', 'Ma boutique et réglages'), ('boutique.synchro_page', 'fa-arrows-rotate', 'Synchronisation Ma Boutik'),
-                         ('boutique.abonnement_page', 'fa-file-signature', 'Abonnement LivraPlus'), ('boutique.gestion_abonnements', 'fa-crown', 'Abonnements des boutiques')]),
+                         ('boutique.abonnement_page', 'fa-file-signature', 'Abonnement LivraPlus'), ('boutique.gestion_abonnements', 'fa-crown', 'Abonnements des boutiques'),
+                         ('boutique.moderation_console', 'fa-shield-halved', 'Modération'), ('boutique.regles_page', 'fa-scale-balanced', 'Règles de la communauté'),
+                         ('boutique.mes_sanctions', 'fa-triangle-exclamation', 'Avertissements et sanctions')]),
     ] %}
 
     <!-- Navigation -->
@@ -387,6 +389,14 @@
 
     <!-- Messages -->
     <div class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 mt-4">
+        {% if espace_boutique and alerte_moderation and request.endpoint != 'boutique.mes_sanctions' %}
+        <a href="{{ url_for('boutique.mes_sanctions') }}" class="bandeau-abonnement mb-3 px-4 py-3 rounded-xl border-2 flex items-center justify-between gap-3 text-sm {{ 'bg-amber-50 border-amber-400 text-amber-900' if alerte_moderation.type == 'avertissement' else 'bg-red-600 border-red-700 text-white' }}">
+            <span><i class="fas fa-triangle-exclamation mr-1"></i>
+                {% if alerte_moderation.type == 'avertissement' %}<strong>Avertissement de la modération</strong> : une règle de la communauté n’a pas été respectée.
+                {% else %}<strong>{{ 'Vos lives sont suspendus' if alerte_moderation.type == 'live_suspendu' else 'Compte suspendu' }}</strong>{% if alerte_moderation.fin %} jusqu’au {{ alerte_moderation.fin.strftime('%d/%m/%Y %H:%M') }}{% endif %}.{% endif %}</span>
+            <span class="font-semibold whitespace-nowrap">Voir</span>
+        </a>
+        {% endif %}
         {% if espace_boutique and etat_abonnement and etat_abonnement.essai and etat_abonnement.jours_essai <= 7 and request.endpoint != 'boutique.abonnement_page' %}
         <div class="bandeau-abonnement mb-3 px-4 py-3 rounded-xl border-2 bg-sky-50 border-sky-300 text-sky-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
             <span><i class="fas fa-seedling mr-1"></i> <strong>Essai gratuit (formule Démarrage) :</strong>

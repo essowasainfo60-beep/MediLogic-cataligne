@@ -214,7 +214,9 @@ SEUIL_CERTIFIE = 5000
 def certifie(boutique):
     if boutique is None or not getattr(boutique, 'id', None):
         return False
-    if est_gestionnaire(boutique):
+    if getattr(boutique, 'certification', None) == 'non':          # retirée par la modération
+        return False
+    if est_gestionnaire(boutique) or getattr(boutique, 'certification', None) == 'oui':   # accordée
         return True
     if (boutique.abonnement_prix or 0) < SEUIL_CERTIFIE:
         return False

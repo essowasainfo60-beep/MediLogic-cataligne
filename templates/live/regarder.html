@@ -29,11 +29,15 @@
     </span>
     <span id="badge" class="text-xs font-extrabold rounded-md px-2 py-1 {{ 'bg-red-600' if live.statut == 'en_direct' else 'bg-white/15' }}">{{ 'LIVE' if live.statut == 'en_direct' else statuts[live.statut] }}</span>
     <span class="text-xs text-slate-300 whitespace-nowrap"><i class="fas fa-eye"></i> <span id="nbSpect">0</span></span>
+    <button type="button" id="btnSignaler" class="text-slate-300 px-1" aria-label="Signaler ce live"><i class="fas fa-flag"></i></button>
   </div>
 </header>
 
 <main class="max-w-xl mx-auto px-3 space-y-3 pt-3">
   <h1 class="text-lg font-extrabold leading-tight">{{ live.titre }}</h1>
+  {% if live.interrompu %}
+  <p class="text-sm font-semibold bg-red-600 text-white rounded-xl px-3 py-2"><i class="fas fa-ban mr-1"></i> Ce live a été interrompu car il ne respecte pas les règles de la communauté.</p>
+  {% endif %}
 
   <!-- Vidéo -->
   <div class="rounded-2xl overflow-hidden bg-black border border-white/10">
@@ -88,7 +92,25 @@
   <section class="bg-white/5 border border-white/10 rounded-2xl p-3">
     <p class="text-sm font-bold mb-2">Commentaires</p>
     <div id="fil" class="space-y-1 max-h-72 overflow-y-auto text-sm"></div>
+    <p class="text-[11px] text-slate-400 mt-2">En commentant, vous acceptez les <a href="{{ url_for('live.regles_publiques') }}" class="underline">règles de la communauté</a>. Touchez un commentaire pour le signaler.</p>
   </section>
+
+  <!-- Signaler -->
+  <dialog id="dlgSignaler" class="rounded-2xl p-0 w-[min(92vw,420px)] text-gray-900">
+    <form id="formSignaler" class="p-4 space-y-3">
+      <p class="font-bold">Signaler <span id="sigCible">ce live</span></p>
+      <p id="sigExtrait" class="hidden text-sm bg-gray-100 rounded-lg px-2 py-1"></p>
+      <select id="sigMotif" required class="block w-full border border-gray-300 rounded-xl px-3 py-2.5">
+        <option value="">Quelle règle n’est pas respectée ?</option>
+        {% for code, titre in motifs.items() %}<option value="{{ code }}">{{ titre }}</option>{% endfor %}
+      </select>
+      <textarea id="sigDetails" rows="2" maxlength="1000" placeholder="Précisions (facultatif)" class="block w-full border border-gray-300 rounded-xl px-3 py-2 text-sm"></textarea>
+      <div class="flex gap-2">
+        <button type="button" id="sigAnnuler" class="flex-1 border border-gray-300 rounded-xl py-2.5 font-semibold">Annuler</button>
+        <button class="flex-1 bg-red-700 text-white rounded-xl py-2.5 font-bold">Envoyer</button>
+      </div>
+    </form>
+  </dialog>
 </main>
 
 <!-- Barre du bas : commentaire, cœur, panier -->
@@ -183,8 +205,27 @@
   // ---- Commentaires, spectateurs, cœurs, article épinglé ----
   let dernier = 0;
   const fil = $('fil');
+  // ---- Signaler le live ou un commentaire ----
+  const URL_SIGNALER = {{ url_for('live.signaler_live', code=live.code)|tojson }};
+  let messageSignale = null;
+  function ouvrirSignalement(m) {
+    messageSignale = m || null;
+    $('sigCible').textContent = m ? 'ce commentaire' : 'ce live';
+    $('sigExtrait').textContent = m ? m.nom + ' : ' + m.texte : '';
+    $('sigExtrait').classList.toggle('hidden', !m);
+    $('dlgSignaler').showModal();
+  }
+  $('btnSignaler').addEventListener('click', () => ouvrirSignalement(null));
+  $('sigAnnuler').addEventListener('click', () => $('dlgSignaler').close());
+  $('formSignaler').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const r = await post(URL_SIGNALER, { motif: $('sigMotif').value, details: $('sigDetails').value, message_id: messageSignale ? messageSignale.id : null }, true);
+    const d = await r.json().catch(() => ({}));
+    $('dlgSignaler').close(); toast(d.message || 'Merci');
+  });
   function ajouterMessage(m) {
     const p = document.createElement('p');
+    if (!m.boutique) { p.className = 'cursor-pointer'; p.addEventListener('click', () => ouvrirSignalement(m)); }
     p.innerHTML = '<b class="nom"></b> <span class="txt text-slate-200"></span>';
     p.querySelector('.nom').textContent = m.nom + ' :';
     p.querySelector('.nom').className = m.boutique ? 'nom text-rose-300' : 'nom text-sky-300';

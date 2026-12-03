@@ -843,4 +843,8 @@
     }
 })();
 </script>
+<p class="text-center text-xs text-gray-500 py-6">
+    <a href="{{ url_for('live.regles_publiques') }}" class="underline">Règles de la communauté</a> ·
+    <a href="{{ url_for('live.regles_publiques', boutique=boutique.lien_public) }}#signaler" class="underline">Signaler cette boutique</a>
+</p>
 {% endblock %}

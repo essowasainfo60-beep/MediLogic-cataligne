@@ -165,6 +165,13 @@ def poster(live, texte, nom='', cle=None, de_boutique=False):
         return None, 'Message vide'
     if live.statut == 'termine' and not de_boutique:
         return None, 'Le live est terminé'
+    if not de_boutique:
+        import moderation
+        if cle and cle in (live.boutique.spectateurs_bloques or []):
+            return None, 'La boutique a bloqué vos commentaires.'
+        refus = moderation.commentaire_refuse(texte)
+        if refus:
+            return None, refus
     if not de_boutique and cle:
         dernier = (LiveMessage.query.filter_by(live_id=live.id, spectateur=cle)
                    .order_by(LiveMessage.id.desc()).first())

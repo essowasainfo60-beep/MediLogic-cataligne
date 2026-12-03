@@ -16,7 +16,7 @@ from urllib.parse import quote
 live_bp = Blueprint('live', __name__)
 
 STUDIO = {'lives_liste', 'lives_creer', 'live_studio', 'live_modifier', 'live_demarrer', 'live_terminer', 'live_epingler',
-          'live_etat', 'live_repondre', 'live_masquer', 'live_supprimer'}
+          'live_etat', 'live_repondre', 'live_masquer', 'live_supprimer', 'live_bloquer'}
 GESTION.update(STUDIO)           # gérant et gestionnaire (pas les vendeurs)
 
 
@@ -52,15 +52,42 @@ def lives_liste():
                            nom_appli=lives.NOM_APPLI, bilans={l.id: lives.bilan(l) for l in liste}, fcfa=_fcfa)
 
 
+def _peut_faire_un_live(b):
+    """Règles acceptées et pas de sanction qui interdit les lives. Renvoie None, ou une redirection."""
+    import moderation
+    if not moderation.regles_a_jour(b):
+        flash('Avant votre premier live, lisez et acceptez les règles de la communauté.', 'warning')
+        return redirect(url_for('boutique.regles_page', suite=request.path))
+    s = moderation.lives_bloques(b)
+    if s:
+        fin = f" jusqu'au {s.fin.strftime('%d/%m/%Y à %H:%M')}" if s.fin else ''
+        flash(f"Vos lives sont suspendus{fin} ({moderation.MOTIFS.get(s.motif, s.motif)}). Voir « Avertissements et sanctions ».", 'danger')
+        return redirect(url_for('boutique.mes_sanctions'))
+    return None
+
+
+def _verifier_produits(live):
+    """Produit interdit possible dans le titre ou les articles : signalé automatiquement à la modération."""
+    import moderation
+    textes = [live.titre] + [a.nom for a in lives.articles_du_live(live)]
+    suspects = moderation.produits_suspects(textes)
+    if suspects:
+        moderation.signalement_auto(live.boutique, 'interdit', 'Détecté automatiquement : ' + ', '.join(suspects), live=live)
+
+
 @boutique_bp.route('/lives', methods=['POST'])
 @login_required
 def lives_creer():
     b = boutique_connectee()
+    bloque = _peut_faire_un_live(b)
+    if bloque:
+        return bloque
     live, erreur = lives.enregistrer(b, None, request.form.get('titre'), request.form.get('lien'),
                                      request.form.getlist('articles'), _lire_moment(request.form.get('prevu_le')))
     if erreur:
         flash(erreur, 'danger')
         return redirect(url_for('boutique.lives_liste'))
+    _verifier_produits(live)
     flash(f'Live « {live.titre} » créé : partagez le lien à vos clients, puis démarrez-le.', 'success')
     return redirect(url_for('boutique.live_studio', live_id=live.id))
 
@@ -94,6 +121,12 @@ def live_modifier(live_id):
 @login_required
 def live_demarrer(live_id):
     live = _live_boutique(live_id)
+    bloque = _peut_faire_un_live(live.boutique)
+    if bloque:
+        return bloque
+    if live.interrompu:
+        flash('Ce live a été coupé par la modération : créez-en un nouveau.', 'danger')
+        return redirect(url_for('boutique.live_studio', live_id=live.id))
     lives.demarrer(live)
     n = 0
     if request.form.get('annoncer'):
@@ -154,6 +187,20 @@ def live_masquer(live_id, message_id):
     return jsonify(success=True, masque=m.masque)
 
 
+@boutique_bp.route('/lives/<int:live_id>/message/<int:message_id>/bloquer', methods=['POST'])
+@login_required
+def live_bloquer(live_id, message_id):
+    """Bloque l'auteur d'un commentaire dans tous les lives de la boutique (et masque le message)."""
+    live = _live_boutique(live_id)
+    m = live.messages.filter_by(id=message_id).first_or_404()
+    b = live.boutique
+    if m.spectateur and m.spectateur not in (b.spectateurs_bloques or []):
+        b.spectateurs_bloques = (b.spectateurs_bloques or []) + [m.spectateur]
+    m.masque = True
+    db.session.commit()
+    return jsonify(success=True)
+
+
 @boutique_bp.route('/lives/<int:live_id>/supprimer', methods=['POST'])
 @login_required
 def live_supprimer(live_id):
@@ -170,8 +217,11 @@ def live_supprimer(live_id):
 # ==================== APPLICATION PUBLIQUE (LivraLive) ====================
 
 def _live_public(code):
+    import moderation
     live = Live.query.filter_by(code=(code or '').upper()).first()
     if not live or not live.boutique.active or 'live' not in modules_boutique.actifs(live.boutique):
+        return None
+    if moderation.compte_bloque(live.boutique):
         return None
     return live
 
@@ -196,9 +246,11 @@ def manifeste():
 @live_bp.route('/')
 def accueil():
     """Le fil : lives en direct, puis à venir, puis replays récents, de toutes les boutiques."""
+    import moderation
     visibles = [l for l in Live.query.filter(Live.statut.in_(('en_direct', 'prevu', 'termine')))
                 .order_by(Live.debut.desc().nullslast(), Live.created_at.desc()).limit(120).all()
-                if l.boutique.active and 'live' in modules_boutique.actifs(l.boutique)]
+                if l.boutique.active and 'live' in modules_boutique.actifs(l.boutique) and not l.en_revue
+                and not l.interrompu and not moderation.lives_bloques(l.boutique)]
     en_direct = [l for l in visibles if l.statut == 'en_direct']
     a_venir = sorted([l for l in visibles if l.statut == 'prevu'], key=lambda l: l.prevu_le or l.created_at)[:20]
     replays = [l for l in visibles if l.statut == 'termine' and l.lien and l.fin
@@ -219,7 +271,8 @@ def regarder(code):
     fiches = [lives.fiche_article(a, reserves) for a in lives.articles_du_live(live)]
     return render_template('live/regarder.html', live=live, b=live.boutique, integ=lives.integration(live),
                            fiches=fiches, nom_appli=lives.NOM_APPLI, statuts=lives.STATUTS,
-                           plateforme=lives.PLATEFORMES.get(live.plateforme or '', 'le live'))
+                           plateforme=lives.PLATEFORMES.get(live.plateforme or '', 'le live'),
+                           motifs=__import__('moderation').MOTIFS)
 
 
 @live_bp.route('/<code>/etat')

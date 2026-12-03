@@ -109,7 +109,12 @@
         if (!p) {
             p = document.createElement('div'); p.dataset.mid = m.id;
             p.className = 'flex items-start gap-2 rounded-lg px-2 py-1';
-            p.innerHTML = '<span class="flex-1 min-w-0"><b class="nom"></b> <span class="txt"></span></span><button type="button" class="masq text-xs text-gray-600 shrink-0"></button>';
+            p.innerHTML = '<span class="flex-1 min-w-0"><b class="nom"></b> <span class="txt"></span></span><button type="button" class="masq text-xs text-gray-600 shrink-0"></button><button type="button" class="bloq text-xs text-red-700 shrink-0"></button>';
+            p.querySelector('.bloq').addEventListener('click', async () => {
+                if (!confirm('Bloquer ' + m.nom + ' ? Ses commentaires seront refusés dans tous vos lives.')) return;
+                await fetch(URL_MASQUER + m.id + '/bloquer', { method: 'POST' });
+                m.masque = true; ligne(m);
+            });
             p.querySelector('.masq').addEventListener('click', async () => {
                 const r = await fetch(URL_MASQUER + m.id + '/masquer', { method: 'POST' });
                 const d = await r.json(); m.masque = d.masque; ligne(m);
@@ -121,6 +126,7 @@
         p.style.opacity = m.masque ? .4 : 1;
         p.classList.toggle('bg-rose-50', !!m.boutique);
         p.querySelector('.masq').textContent = m.boutique ? '' : (m.masque ? 'Afficher' : 'Masquer');
+        p.querySelector('.bloq').textContent = m.boutique ? '' : 'Bloquer';
     }
     async function rafraichir() {
         try {

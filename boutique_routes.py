@@ -135,6 +135,9 @@ def qui():
     return getattr(current_user, 'nom_utilisateur', None)
 
 
+# Compte suspendu ou banni par la modération : seules ces pages restent ouvertes
+OUVERT_SI_SANCTION = {'mes_sanctions', 'contester_sanction', 'regles_page', 'logout', 'changer_mot_de_passe'}
+
 # Abonnement non payé après le 7 : seules ces pages restent ouvertes
 OUVERT_SI_BLOQUE = {'dashboard', 'logout', 'abonnement_page', 'abonnement_payer', 'recu_abonnement', 'preuve_abonnement', 'changer_mot_de_passe', 'api_nouvelles',
                     'alertes_abonner', 'alertes_tester'}
@@ -252,6 +255,15 @@ def verifier_abonnement_et_activite():
             boutique.derniere_activite = maintenant
         db.session.commit()
     nom_page = request.endpoint.split('.')[-1]
+    import moderation
+    if nom_page not in OUVERT_SI_SANCTION and moderation.compte_bloque(boutique):
+        s = moderation.compte_bloque(boutique)
+        texte = ("Votre compte est " + ('banni' if s.type == 'banni' else 'suspendu')
+                 + (f" jusqu'au {s.fin.strftime('%d/%m/%Y')}" if s.fin else '') + ". Vous pouvez contester la décision.")
+        if request.accept_mimetypes.best == 'application/json' or request.is_json:
+            return jsonify(success=False, message=texte), 403
+        flash(texte, 'danger')
+        return redirect(url_for('boutique.mes_sanctions'))
     if not modules_boutique.autorise(boutique, nom_page):
         texte = ("Ce module n'est pas activé pour votre boutique. Pour l'ajouter, contactez la gestion des abonnements LivraPlus.")
         if request.accept_mimetypes.best == 'application/json' or request.is_json:
@@ -294,11 +306,25 @@ def verifier_droits():
         return redirect(url_for('boutique.dashboard'))
 
 
+def _alerte_moderation(boutique):
+    """Sanction en cours (lives suspendus) ou avertissement des 7 derniers jours, pour le bandeau."""
+    if boutique is None:
+        return None
+    import moderation
+    from models import Sanction
+    s = moderation.lives_bloques(boutique)
+    if s:
+        return s
+    return (Sanction.query.filter(Sanction.boutique_id == boutique.id, Sanction.type == 'avertissement', Sanction.levee.is_(False),
+                                  Sanction.debut >= datetime.utcnow() - timedelta(days=7)).first())
+
+
 @boutique_bp.app_context_processor
 def injecter_droits():
     boutique = boutique_connectee() if request.blueprint == 'boutique' else None
     return {'peut': peut, 'module_boutique': abonnement.module_boutique(boutique), 'etat_abonnement': abonnement.etat(boutique) if boutique else None,
             'formule_boutique': abonnement.infos_formule(boutique), 'certifie': abonnement.certifie,
+            'alerte_moderation': _alerte_moderation(boutique),
             'deconnexion_minutes': (boutique.deconnexion_minutes if boutique and boutique.deconnexion_minutes is not None else 15),
             'durees_deconnexion': DUREES_DECONNEXION,
             'cle_push_boutique': notifications.cles_vapid()[0] if boutique else None}
@@ -3474,3 +3500,4 @@ def livraisons():
 # Espace Mixx & Flooz (routes dans momo_routes.py, ajoutées à ce blueprint)
 import momo_routes  # noqa: E402,F401
 import live_routes  # noqa: E402,F401  (studio des lives + application publique)
+import moderation_routes  # noqa: E402,F401  (règles, signalements, sanctions, modération)

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}Règles de la communauté{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto px-4 space-y-4 pb-24">
+    <div>
+        <h1 class="text-2xl font-extrabold text-gray-900"><i class="fas fa-scale-balanced text-rose-600 mr-1"></i> Règles de la communauté</h1>
+        <p class="text-sm text-gray-600">Elles s’appliquent à votre boutique, vos articles, vos lives et vos messages, sur LivraPlus et LivraLive.</p>
+    </div>
+    {% if a_jour %}
+    <p class="text-sm font-semibold text-green-800 bg-green-50 border border-green-200 rounded-xl px-3 py-2"><i class="fas fa-circle-check mr-1"></i> Vous avez accepté ces règles le {{ b.regles_acceptees_le.strftime('%d/%m/%Y') }}.</p>
+    {% endif %}
+    <ol class="space-y-2">
+        {% for code, titre, texte in regles %}
+        <li class="bg-white border border-gray-200 rounded-2xl p-4">
+            <p class="font-bold text-gray-900">{{ loop.index }}. {{ titre }}</p>
+            <p class="text-sm text-gray-700 mt-1">{{ texte }}</p>
+        </li>
+        {% endfor %}
+    </ol>
+    <div class="bg-white border border-gray-200 rounded-2xl p-4 text-sm text-gray-700 space-y-1">
+        <p class="font-bold text-gray-900">Sanctions</p>
+        <p>Chaque infraction confirmée compte un point pendant 90 jours : avertissement, puis lives suspendus quelques jours, puis compte suspendu, puis bannissement. Les infractions graves (produits interdits, mineurs) peuvent mener directement à la suspension. Vous pouvez contester une sanction pendant 30 jours.</p>
+    </div>
+    {% if not a_jour %}
+    <form method="POST" action="{{ url_for('boutique.accepter_regles') }}" class="bg-white border-2 border-rose-300 rounded-2xl p-4 space-y-3">
+        <input type="hidden" name="suite" value="{{ suite or '' }}">
+        <label class="flex items-start gap-3 text-sm"><input type="checkbox" name="accepte" value="1" class="mt-0.5 h-5 w-5 flex-shrink-0"> <span>J’ai lu et j’accepte les règles de la communauté. Je sais que ma boutique peut être sanctionnée si elles ne sont pas respectées.</span></label>
+        <label class="flex items-start gap-3 text-sm"><input type="checkbox" name="majeur" value="1" class="mt-0.5 h-5 w-5 flex-shrink-0"> <span>Les personnes qui animent les lives de ma boutique ont 18 ans ou plus.</span></label>
+        <button class="w-full bg-rose-700 text-white rounded-xl py-3 font-bold">J’accepte les règles</button>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}

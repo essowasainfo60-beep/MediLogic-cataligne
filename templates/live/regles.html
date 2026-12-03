@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<title>Règles de la communauté · LivraPlus et LivraLive</title>
+<link rel="icon" href="/static/icons/icon-192.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #f8fafc; color: #111827; }</style>
+</head>
+<body class="pb-16">
+<header class="bg-white border-b border-gray-200">
+  <div class="max-w-2xl mx-auto px-4 py-4">
+    <a href="{{ url_for('live.accueil') }}" class="text-sm font-bold text-rose-700">LivraPlus · LivraLive</a>
+    <h1 class="text-2xl font-extrabold mt-1">Règles de la communauté</h1>
+    <p class="text-sm text-gray-600">Pour que chacun puisse acheter et vendre en confiance. Version {{ version }}.</p>
+  </div>
+</header>
+<main class="max-w-2xl mx-auto px-4 space-y-4 pt-4">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+  {% for cat, m in messages %}<p class="rounded-xl px-4 py-3 text-sm font-semibold {{ 'bg-green-50 text-green-800' if cat == 'success' else 'bg-red-50 text-red-800' }}">{{ m }}</p>{% endfor %}
+  {% endwith %}
+
+  <ol class="space-y-3">
+    {% for code, titre, texte in regles %}
+    <li class="bg-white border border-gray-200 rounded-2xl p-4">
+      <p class="font-bold">{{ loop.index }}. {{ titre }}</p>
+      <p class="text-sm text-gray-700 mt-1">{{ texte }}</p>
+    </li>
+    {% endfor %}
+  </ol>
+
+  <section class="bg-white border border-gray-200 rounded-2xl p-4 space-y-2 text-sm text-gray-700">
+    <p class="font-bold text-gray-900">Ce qui se passe quand une règle n’est pas respectée</p>
+    <p>Chaque infraction confirmée compte <b>un point pendant 90 jours</b>. Selon la gravité et les points :</p>
+    <ul class="list-disc pl-5 space-y-1">
+      <li><b>Avertissement</b>, pour une première infraction légère ;</li>
+      <li><b>Lives suspendus</b> quelques jours (1 jour, puis 7 jours…) : le live en cours est coupé ;</li>
+      <li><b>Compte suspendu</b> (par exemple 30 jours) : la boutique, son catalogue et ses lives sont fermés ;</li>
+      <li><b>Bannissement définitif</b> pour les infractions graves ou répétées (produits interdits, mise en danger d’enfants, arnaque…).</li>
+    </ul>
+    <p>Une boutique peut <b>contester</b> une sanction dans les 30 jours depuis son espace. La modération répond et peut lever la sanction.</p>
+    <p>Le badge bleu <b>« Boutique certifiée »</b> peut être retiré à une boutique qui ne respecte pas les règles.</p>
+  </section>
+
+  {% if boutique %}
+  <section id="signaler" class="bg-white border border-red-200 rounded-2xl p-4">
+    <p class="font-bold text-gray-900">Signaler la boutique « {{ boutique.nom_boutique }} »</p>
+    <p class="text-sm text-gray-600 mb-3">Votre signalement est anonyme pour la boutique. Il est vérifié par la modération LivraPlus.</p>
+    <form method="POST" action="{{ url_for('live.signaler_boutique') }}" class="space-y-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="boutique" value="{{ boutique.lien_public }}">
+      <label class="block text-sm font-semibold">Quelle règle n’est pas respectée ?
+        <select name="motif" required class="mt-1 block w-full border border-gray-300 rounded-xl px-3 py-2.5">
+          <option value="">Choisir…</option>
+          {% for code, titre in motifs.items() %}<option value="{{ code }}">{{ titre }}</option>{% endfor %}
+        </select></label>
+      <label class="block text-sm font-semibold">Ce qui s’est passé
+        <textarea name="details" rows="3" maxlength="1000" class="mt-1 block w-full border border-gray-300 rounded-xl px-3 py-2" placeholder="Ex. commande payée le 12/11, jamais livrée"></textarea></label>
+      <label class="block text-sm font-semibold">Votre téléphone <span class="font-normal text-gray-500">(facultatif, si nous devons vous rappeler)</span>
+        <input name="contact" maxlength="120" class="mt-1 block w-full border border-gray-300 rounded-xl px-3 py-2"></label>
+      <button class="w-full bg-red-700 text-white rounded-xl py-3 font-bold">Envoyer le signalement</button>
+    </form>
+  </section>
+  {% endif %}
+</main>
+</body>
+</html>

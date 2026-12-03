@@ -19,6 +19,8 @@
         <p class="text-sm text-gray-500">Boutiques, activité et abonnements · {{ mois_libelle }}</p>
         <a href="{{ url_for('admin.import_maboutik') }}" class="inline-flex items-center gap-2 mt-2 text-sm bg-purple-50 text-purple-800 border border-purple-200 rounded-xl px-3 py-2 font-semibold">
             <i class="fas fa-file-import"></i> Importer une boutique depuis Ma Boutik</a>
+        <a href="{{ url_for('boutique.moderation_console') }}" class="inline-flex items-center gap-2 mt-2 ml-1 text-sm bg-rose-50 text-rose-800 border border-rose-300 rounded-xl px-3 py-2 font-semibold">
+            <i class="fas fa-shield-halved"></i> Modération (signalements, sanctions, certification)</a>
         <a href="{{ url_for('boutique.gestion_abonnements') }}" class="inline-flex items-center gap-2 mt-2 ml-1 text-sm bg-amber-50 text-amber-800 border border-amber-300 rounded-xl px-3 py-2 font-semibold">
             <i class="fas fa-crown"></i> Abonnements, formules, comptes et reçus (comme L'UNIK)</a>
     </div>

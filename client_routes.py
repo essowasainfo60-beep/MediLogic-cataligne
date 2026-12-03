@@ -53,6 +53,9 @@ def catalogue_actif():
         b = Boutique.query.filter_by(lien_public=code).first()
         if b and 'catalogue' not in modules_boutique.actifs(b):
             return render_template('client/lien_invalide.html'), 404
+        import moderation
+        if b and moderation.compte_bloque(b):
+            return render_template('client/lien_invalide.html'), 404
     return None
 
 

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}Avertissements et sanctions{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto px-4 space-y-4 pb-24">
+    <div>
+        <h1 class="text-2xl font-extrabold text-gray-900"><i class="fas fa-triangle-exclamation text-amber-600 mr-1"></i> Avertissements et sanctions</h1>
+        <p class="text-sm text-gray-600">Points actifs : <b>{{ points }}</b> (chaque point s’efface 90 jours après la sanction). <a href="{{ url_for('boutique.regles_page') }}" class="text-purple-700 font-semibold">Relire les règles</a></p>
+    </div>
+    {% if bloque %}
+    <div class="bg-red-600 text-white rounded-2xl p-4">
+        <p class="font-extrabold">Votre compte est {{ 'banni' if bloque.type == 'banni' else 'suspendu' }}{% if bloque.fin %} jusqu’au {{ bloque.fin.strftime('%d/%m/%Y à %H:%M') }}{% endif %}.</p>
+        <p class="text-sm mt-1">Votre boutique, votre catalogue et vos lives sont fermés pendant ce temps. Vous pouvez contester ci-dessous.</p>
+    </div>
+    {% endif %}
+    {% for s in liste %}
+    {% set active = not s.levee and (s.fin is none or s.fin > maintenant) and s.type != 'avertissement' %}
+    <div class="bg-white border rounded-2xl p-4 space-y-2 {{ 'border-red-300' if active else 'border-gray-200' }}">
+        <div class="flex items-start justify-between gap-2">
+            <div>
+                <p class="font-bold text-gray-900">{{ types[s.type] }}{% if s.levee %} <span class="text-green-700 text-sm">(levée)</span>{% elif active %} <span class="text-red-700 text-sm">(en cours)</span>{% endif %}</p>
+                <p class="text-sm text-gray-600">Règle : {{ motifs.get(s.motif, s.motif) }} · le {{ s.debut.strftime('%d/%m/%Y') }}{% if s.fin and s.type != 'avertissement' %} · jusqu’au {{ s.fin.strftime('%d/%m/%Y %H:%M') }}{% elif not s.fin %} · sans date de fin{% endif %}</p>
+            </div>
+        </div>
+        {% if s.details %}<p class="text-sm text-gray-700 bg-gray-50 rounded-lg px-3 py-2">{{ s.details }}</p>{% endif %}
+        {% if s.appel_statut %}
+        <p class="text-sm"><b>Votre contestation :</b> {{ {'en_attente': 'en cours de vérification', 'acceptee': 'acceptée', 'refusee': 'refusée'}[s.appel_statut] }}{% if s.appel_reponse %} — {{ s.appel_reponse }}{% endif %}</p>
+        {% elif not s.levee and (maintenant - s.debut) < delai %}
+        <details>
+            <summary class="text-sm font-semibold text-purple-700 cursor-pointer">Contester cette décision</summary>
+            <form method="POST" action="{{ url_for('boutique.contester_sanction', sanction_id=s.id) }}" class="mt-2 space-y-2">
+                <textarea name="texte" rows="3" minlength="10" maxlength="2000" required class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm" placeholder="Expliquez pourquoi la sanction vous paraît injuste"></textarea>
+                <button class="bg-purple-600 text-white px-4 py-2 rounded-xl font-semibold text-sm">Envoyer la contestation</button>
+            </form>
+        </details>
+        {% endif %}
+    </div>
+    {% else %}
+    <p class="text-sm text-green-800 bg-green-50 border border-green-200 rounded-2xl p-4"><i class="fas fa-circle-check mr-1"></i> Aucun avertissement ni sanction. Merci de respecter les règles !</p>
+    {% endfor %}
+</div>
+{% endblock %}

@@ -62,7 +62,8 @@
     {% endfor %}
   </section>
   {% endif %}
-  <p class="text-xs text-slate-400 text-center pt-4">Vous vendez ? Créez votre boutique sur LivraPlus et faites vos lives ici.</p>
+  <p class="text-xs text-slate-400 text-center pt-4">Vous vendez ? Créez votre boutique sur LivraPlus et faites vos lives ici.<br>
+    <a href="{{ url_for('live.regles_publiques') }}" class="underline">Règles de la communauté</a></p>
 </main>
 <script>
   let evt = null;

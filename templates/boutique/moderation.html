@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}Modération{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto px-4 space-y-5 pb-24">
+    <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+            <h1 class="text-2xl font-extrabold text-gray-900"><i class="fas fa-shield-halved text-rose-600 mr-1"></i> Modération</h1>
+            <p class="text-sm text-gray-600">Signalements, lives à vérifier, contestations et sanctions en cours · <a href="{{ url_for('live.regles_publiques') }}" target="_blank" rel="noopener" class="text-purple-700 font-semibold">règles publiques</a></p>
+        </div>
+        <form method="GET" action="" onsubmit="if(this.b.value) location.href = this.b.value; return false;" class="flex gap-2 text-sm">
+            <select name="b" class="border border-gray-300 rounded-xl px-3 py-2">
+                <option value="">Dossier d’une boutique…</option>
+                {% for x in boutiques %}<option value="{{ url_for('boutique.moderation_boutique', boutique_id=x.id) }}">{{ x.nom_boutique }}</option>{% endfor %}
+            </select>
+            <button class="bg-gray-800 text-white px-3 rounded-xl font-semibold">Ouvrir</button>
+        </form>
+    </div>
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="bg-white border border-gray-200 rounded-2xl p-3"><p class="text-xs text-gray-600">Signalements ouverts</p><p class="text-2xl font-extrabold {{ 'text-red-700' if ouverts }}">{{ ouverts|length }}</p></div>
+        <div class="bg-white border border-gray-200 rounded-2xl p-3"><p class="text-xs text-gray-600">Lives à vérifier</p><p class="text-2xl font-extrabold {{ 'text-red-700' if lives_en_revue }}">{{ lives_en_revue|length }}</p></div>
+        <div class="bg-white border border-gray-200 rounded-2xl p-3"><p class="text-xs text-gray-600">Contestations</p><p class="text-2xl font-extrabold">{{ contestations|length }}</p></div>
+        <div class="bg-white border border-gray-200 rounded-2xl p-3"><p class="text-xs text-gray-600">Lives en direct</p><p class="text-2xl font-extrabold">{{ en_direct|length }}</p></div>
+    </div>
+
+    {% if lives_en_revue %}
+    <section class="bg-red-50 border border-red-200 rounded-2xl p-4">
+        <p class="font-bold text-red-900 mb-2">Lives retirés du fil (signalés par plusieurs personnes)</p>
+        {% for l in lives_en_revue %}
+        <div class="flex flex-wrap items-center gap-2 py-1.5 border-t border-red-100 text-sm">
+            <span class="flex-1 min-w-0"><b>{{ l.boutique.nom_boutique }}</b> · {{ l.titre }} · {{ l.statut }}</span>
+            <a href="{{ url_for('live.regarder', code=l.code) }}" target="_blank" rel="noopener" class="font-semibold text-purple-700">Regarder</a>
+            <a href="{{ url_for('boutique.moderation_boutique', boutique_id=l.boutique_id) }}" class="font-semibold text-gray-800">Dossier</a>
+            {% if l.statut == 'en_direct' %}<form method="POST" action="{{ url_for('boutique.moderation_couper_live', live_id=l.id) }}" onsubmit="return confirm('Couper ce live ?')"><button class="text-red-700 font-semibold">Couper</button></form>{% endif %}
+        </div>
+        {% endfor %}
+    </section>
+    {% endif %}
+
+    <section class="bg-white border border-gray-200 rounded-2xl p-4">
+        <p class="font-bold text-gray-900 mb-2">Signalements ouverts</p>
+        {% for s in ouverts %}
+        <div class="py-2.5 border-t border-gray-100 text-sm space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-bold rounded-full px-2 py-0.5 {{ 'bg-red-100 text-red-800' if s.motif in ['mineurs', 'interdit', 'arnaque'] else 'bg-gray-100 text-gray-800' }}">{{ motifs.get(s.motif, s.motif) }}</span>
+                <b>{{ s.boutique.nom_boutique }}</b>
+                <span class="text-gray-600">· {{ {'live': 'live', 'message': 'commentaire', 'boutique': 'boutique'}[s.cible_type] }} · {{ s.date.strftime('%d/%m %H:%M') }}{% if s.signaleur == 'auto' %} · <b>détection automatique</b>{% endif %}</span>
+            </div>
+            {% if s.live_id and lives.get(s.live_id) %}<p class="text-gray-700">Live : « {{ lives[s.live_id].titre }} » <a href="{{ url_for('live.regarder', code=lives[s.live_id].code) }}" target="_blank" rel="noopener" class="text-purple-700 font-semibold">voir</a></p>{% endif %}
+            {% if s.message_id and messages.get(s.message_id) %}<p class="text-gray-700 bg-gray-50 rounded-lg px-2 py-1">Commentaire de {{ messages[s.message_id].nom }} : « {{ messages[s.message_id].texte }} »</p>{% endif %}
+            {% if s.details %}<p class="text-gray-700">{{ s.details }}</p>{% endif %}
+            {% if s.contact %}<p class="text-xs text-gray-600">Contact : {{ s.contact }}</p>{% endif %}
+            <div class="flex gap-3 pt-1">
+                <a href="{{ url_for('boutique.moderation_boutique', boutique_id=s.boutique_id, signalement=s.id) }}" class="font-semibold text-rose-700">Traiter / sanctionner</a>
+                <form method="POST" action="{{ url_for('boutique.moderation_rejeter', signalement_id=s.id) }}"><button class="font-semibold text-gray-700">Classer (pas d’infraction)</button></form>
+            </div>
+        </div>
+        {% else %}<p class="text-sm text-gray-600">Aucun signalement en attente.</p>{% endfor %}
+    </section>
+
+    {% if contestations %}
+    <section class="bg-white border border-gray-200 rounded-2xl p-4">
+        <p class="font-bold text-gray-900 mb-2">Contestations à examiner</p>
+        {% for s in contestations %}
+        <div class="py-2.5 border-t border-gray-100 text-sm space-y-1.5">
+            <p><b>{{ s.boutique.nom_boutique }}</b> · {{ types[s.type] }} ({{ motifs.get(s.motif, s.motif) }}) du {{ s.debut.strftime('%d/%m/%Y') }}</p>
+            <p class="bg-gray-50 rounded-lg px-2 py-1">« {{ s.appel_texte }} »</p>
+            <form method="POST" action="{{ url_for('boutique.moderation_contestation', sanction_id=s.id) }}" class="flex flex-wrap gap-2 items-center">
+                <input name="reponse" maxlength="1000" placeholder="Réponse à la boutique" class="flex-1 min-w-48 border border-gray-300 rounded-lg px-2 py-1.5">
+                <button name="decision" value="accepter" class="bg-green-700 text-white rounded-lg px-3 py-1.5 font-semibold">Accepter (lever)</button>
+                <button name="decision" value="refuser" class="bg-white border border-gray-300 rounded-lg px-3 py-1.5 font-semibold">Refuser</button>
+            </form>
+        </div>
+        {% endfor %}
+    </section>
+    {% endif %}
+
+    <section class="bg-white border border-gray-200 rounded-2xl p-4">
+        <p class="font-bold text-gray-900 mb-2">Sanctions en cours</p>
+        {% for s in en_cours %}
+        <div class="flex flex-wrap items-center gap-2 py-2 border-t border-gray-100 text-sm">
+            <span class="flex-1 min-w-0"><b>{{ s.boutique.nom_boutique }}</b> · {{ types[s.type] }} · {{ motifs.get(s.motif, s.motif) }} · {{ 'jusqu’au ' ~ s.fin.strftime('%d/%m/%Y') if s.fin else 'sans fin' }}</span>
+            <a href="{{ url_for('boutique.moderation_boutique', boutique_id=s.boutique_id) }}" class="font-semibold text-purple-700">Dossier</a>
+        </div>
+        {% else %}<p class="text-sm text-gray-600">Aucune.</p>{% endfor %}
+    </section>
+
+    {% if en_direct %}
+    <section class="bg-white border border-gray-200 rounded-2xl p-4">
+        <p class="font-bold text-gray-900 mb-2">Lives en direct maintenant</p>
+        {% for l in en_direct %}
+        <div class="flex flex-wrap items-center gap-2 py-1.5 border-t border-gray-100 text-sm">
+            <span class="flex-1 min-w-0"><b>{{ l.boutique.nom_boutique }}</b> · {{ l.titre }}</span>
+            <a href="{{ url_for('live.regarder', code=l.code) }}" target="_blank" rel="noopener" class="font-semibold text-purple-700">Regarder</a>
+            <form method="POST" action="{{ url_for('boutique.moderation_couper_live', live_id=l.id) }}" onsubmit="return confirm('Couper ce live ?')"><button class="text-red-700 font-semibold">Couper</button></form>
+        </div>
+        {% endfor %}
+    </section>
+    {% endif %}
+</div>
+{% endblock %}
