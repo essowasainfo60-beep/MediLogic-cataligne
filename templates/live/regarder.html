@@ -37,7 +37,10 @@
 
 <main class="max-w-xl mx-auto px-3 space-y-3 pt-3">
   <div class="flex items-center justify-between gap-2">
-    <h1 class="text-lg font-extrabold leading-tight">{{ live.titre }}</h1>
+    <div class="min-w-0">
+      <h1 class="text-lg font-extrabold leading-tight">{{ live.titre }}</h1>
+      <p class="text-xs text-slate-300">{% if note[0] %}<span class="text-amber-400">★ {{ note[0] }}</span> ({{ note[1] }} avis){% endif %}{% if b.identite_verifiee %}{{ ' · ' if note[0] }}<i class="fas fa-id-card text-sky-400"></i> Identité vérifiée{% endif %}</p>
+    </div>
     <span class="flex items-center gap-2 shrink-0">{% include 'live/_suivre.html' %}</span>
   </div>
   {% if live.interrompu %}

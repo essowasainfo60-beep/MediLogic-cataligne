@@ -49,6 +49,21 @@
     </div>
     {% endif %}
 
+    {% if avis_possible %}
+    <form method="POST" action="{{ url_for('client.suivi_avis', code=commande.code_suivi) }}" class="bg-white rounded-2xl shadow-md p-4 space-y-3">
+        <p class="font-bold text-gray-900">Votre avis sur {{ boutique.nom_boutique }}</p>
+        <div class="flex gap-1" role="radiogroup" aria-label="Note sur 5">
+            {% for n in range(1, 6) %}
+            <label class="cursor-pointer"><input type="radio" name="note" value="{{ n }}" class="peer sr-only" required>
+                <span class="block text-3xl text-gray-300 peer-checked:text-amber-500" aria-label="{{ n }} étoile{{ 's' if n > 1 }}">★</span></label>
+            {% endfor %}
+        </div>
+        <textarea name="texte" rows="2" maxlength="600" placeholder="Qu’avez-vous pensé de la commande et de la livraison ? (facultatif)" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm"></textarea>
+        <button class="w-full bg-amber-700 text-white rounded-xl py-2.5 font-bold">Envoyer mon avis</button>
+    </form>
+    {% elif mon_avis %}
+    <p class="bg-white rounded-2xl shadow-md p-4 text-sm text-gray-700">Votre avis : <span class="text-amber-600">{{ '★' * mon_avis.note }}</span>{% if mon_avis.texte %} « {{ mon_avis.texte }} »{% endif %}{% if mon_avis.reponse %}<span class="block mt-1 text-gray-600">Réponse de la boutique : {{ mon_avis.reponse }}</span>{% endif %}</p>
+    {% endif %}
     {% if not cle_push and commande.statut in ['livree', 'retournee'] %}
     {% with cle_push=cle_nouveautes %}{% include 'client/_nouveautes.html' %}{% endwith %}
     {% endif %}

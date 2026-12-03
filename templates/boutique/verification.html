@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block title %}Vérification d’identité{% endblock %}
+
+{% block content %}
+<div class="max-w-xl mx-auto px-4 space-y-4 pb-24">
+    <div>
+        <h1 class="text-2xl font-extrabold text-gray-900"><i class="fas fa-id-card text-sky-600 mr-1"></i> Vérification d’identité</h1>
+        <p class="text-sm text-gray-600">Une identité vérifiée rassure vos clients : « Identité vérifiée » s’affiche sur vos lives et votre profil, et c’est une étape pour obtenir le badge bleu.</p>
+    </div>
+    {% if b.identite_verifiee %}
+    <p class="text-sm font-semibold text-green-800 bg-green-50 border border-green-200 rounded-2xl p-4"><i class="fas fa-circle-check mr-1"></i> Votre identité est vérifiée.</p>
+    {% elif demande and demande.statut == 'en_attente' %}
+    <p class="text-sm font-semibold text-sky-800 bg-sky-50 border border-sky-200 rounded-2xl p-4"><i class="fas fa-hourglass-half mr-1"></i> Demande envoyée le {{ demande.date.strftime('%d/%m/%Y') }} : en cours de vérification.</p>
+    {% else %}
+    {% if demande and demande.statut == 'refusee' %}
+    <p class="text-sm text-red-800 bg-red-50 border border-red-200 rounded-2xl p-4">Demande refusée{% if demande.motif %} : {{ demande.motif }}{% endif %}. Vous pouvez en envoyer une nouvelle.</p>
+    {% endif %}
+    <form method="POST" enctype="multipart/form-data" class="bg-white border border-gray-200 rounded-2xl p-4 space-y-3">
+        <label class="block text-sm font-semibold text-gray-700">Nom complet (comme sur la pièce)
+            <input name="nom_complet" required maxlength="120" class="mt-1 w-full border border-gray-300 rounded-xl px-3 py-2.5"></label>
+        <label class="block text-sm font-semibold text-gray-700">Photo de la pièce d’identité (carte, passeport…)
+            <input name="piece" type="file" accept="image/*,application/pdf" required class="mt-1 block w-full text-sm"></label>
+        <label class="block text-sm font-semibold text-gray-700">Selfie (votre visage, bien éclairé)
+            <input name="selfie" type="file" accept="image/*" capture="user" required class="mt-1 block w-full text-sm"></label>
+        <p class="text-xs text-gray-600">Ces documents ne sont jamais montrés aux clients. Seule l’équipe de modération LivraPlus les voit pour vérifier.</p>
+        <button class="w-full bg-sky-700 text-white rounded-xl py-3 font-bold">Envoyer pour vérification</button>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}

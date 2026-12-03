@@ -267,7 +267,7 @@ def mettre_a_jour_schema():
                                 ('formule', 'VARCHAR(20)'), ('essai_fin', 'DATE'),
                                 ('momo_caisse', 'VARCHAR(10)'), ('momo_seuil', 'INTEGER'), ('momo_grilles', 'JSON'), ('momo_reglages', 'JSON'), ('modules', 'JSON'),
                                 ('regles_version', 'INTEGER'), ('regles_acceptees_le', 'TIMESTAMP'), ('certification', 'VARCHAR(10)'),
-                                ('spectateurs_bloques', 'JSON'),
+                                ('spectateurs_bloques', 'JSON'), ('identite_verifiee', 'BOOLEAN NOT NULL DEFAULT FALSE'),
                                 ('abonnement_prix', 'FLOAT'), ('abonnement_debut', 'VARCHAR(7)'),
                                 ('derniere_activite', 'TIMESTAMP'), ('latitude', 'FLOAT'), ('longitude', 'FLOAT'),
                                 ('message_statut', 'TEXT'),

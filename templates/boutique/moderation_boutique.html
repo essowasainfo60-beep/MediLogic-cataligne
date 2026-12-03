@@ -52,6 +52,39 @@
         <button class="bg-sky-700 text-white rounded-xl px-4 py-2.5 font-semibold">Enregistrer</button>
     </form>
 
+    <!-- Identité -->
+    <section id="verification" class="bg-white border border-gray-200 rounded-2xl p-4 text-sm">
+        <p class="font-bold text-gray-900 mb-2">Identité {{ '✓ vérifiée' if b.identite_verifiee else 'non vérifiée' }}</p>
+        {% for v in verifs %}
+        <div class="py-2 border-t border-gray-100 space-y-2">
+            <p>{{ v.nom_complet }} · envoyée le {{ v.date.strftime('%d/%m/%Y') }} · <b>{{ {'en_attente': 'à vérifier', 'validee': 'validée', 'refusee': 'refusée'}[v.statut] }}</b>{% if v.motif %} ({{ v.motif }}){% endif %}</p>
+            <div class="flex gap-3">
+                <a href="{{ url_for('boutique.moderation_verif_fichier', verif_id=v.id, quoi='piece') }}" target="_blank" rel="noopener" class="font-semibold text-sky-700"><i class="fas fa-id-card"></i> Pièce</a>
+                <a href="{{ url_for('boutique.moderation_verif_fichier', verif_id=v.id, quoi='selfie') }}" target="_blank" rel="noopener" class="font-semibold text-sky-700"><i class="fas fa-user"></i> Selfie</a>
+            </div>
+            {% if v.statut == 'en_attente' %}
+            <form method="POST" action="{{ url_for('boutique.moderation_verif_decider', verif_id=v.id) }}" class="flex flex-wrap items-center gap-2">
+                <label class="flex items-center gap-1"><input type="checkbox" name="certifier" value="1" class="h-4 w-4"> accorder aussi le badge bleu</label>
+                <input name="motif" placeholder="motif si refus" class="border border-gray-300 rounded-lg px-2 py-1">
+                <button name="decision" value="valider" class="bg-green-700 text-white rounded-lg px-3 py-1.5 font-semibold">Valider</button>
+                <button name="decision" value="refuser" class="bg-white border border-gray-300 rounded-lg px-3 py-1.5 font-semibold">Refuser</button>
+            </form>
+            {% endif %}
+        </div>
+        {% else %}<p class="text-gray-600">Aucune demande.</p>{% endfor %}
+    </section>
+
+    <!-- Avis -->
+    <section class="bg-white border border-gray-200 rounded-2xl p-4 text-sm">
+        <p class="font-bold text-gray-900 mb-2">Avis clients</p>
+        {% for a in avis %}
+        <div class="flex flex-wrap items-center gap-2 py-1.5 border-t border-gray-100 {{ 'opacity-60' if a.masque }}">
+            <span class="flex-1 min-w-0"><span class="text-amber-500">{{ '★' * a.note }}</span> {{ a.nom }} : {{ a.texte or '' }}{% if a.masque %} <b>(masqué)</b>{% endif %}</span>
+            <form method="POST" action="{{ url_for('boutique.moderation_avis_masquer', avis_id=a.id) }}"><button class="font-semibold text-gray-700">{{ 'Afficher' if a.masque else 'Masquer' }}</button></form>
+        </div>
+        {% else %}<p class="text-gray-600">Aucun avis.</p>{% endfor %}
+    </section>
+
     <!-- Historique -->
     <section class="bg-white border border-gray-200 rounded-2xl p-4">
         <p class="font-bold text-gray-900 mb-2">Sanctions</p>

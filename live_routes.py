@@ -9,6 +9,7 @@ import lives
 import lives_vente
 import lives_social
 import notifications
+import confiance
 import messages_whatsapp as msg
 import modules_boutique
 import stock
@@ -329,7 +330,8 @@ def profil(boutique_id):
                            replays=[l for l in tous if l.statut == 'termine' and l.lien][:12],
                            suivi=lives_social.suit(b.id, _cle_spectateur()), abonnes=lives_social.nb_abonnes(b.id),
                            nom_appli=lives.NOM_APPLI, cle_push=notifications.cles_vapid()[0],
-                           catalogue='catalogue' in modules_boutique.actifs(b))
+                           catalogue='catalogue' in modules_boutique.actifs(b), note=confiance.note_boutique(b.id),
+                           avis=confiance.avis_visibles(b.id, 10))
 
 
 @live_bp.route('/moi')
@@ -378,7 +380,7 @@ def regarder(code):
     reserves = stock.reserves(live.boutique_id)
     fiches = [lives.fiche_article(a, reserves) for a in lives.articles_du_live(live)]
     return render_template('live/regarder.html', live=live, b=live.boutique, integ=lives.integration(live),
-                           suivi=lives_social.suit(live.boutique_id, session.get('lv_cle')),
+                           suivi=lives_social.suit(live.boutique_id, session.get('lv_cle')), note=confiance.note_boutique(live.boutique_id),
                            abonnes=lives_social.nb_abonnes(live.boutique_id), cle_push=notifications.cles_vapid()[0],
                            fiches=fiches, nom_appli=lives.NOM_APPLI, statuts=lives.STATUTS,
                            plateforme=lives.PLATEFORMES.get(live.plateforme or '', 'le live'),

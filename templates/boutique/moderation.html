@@ -60,6 +60,18 @@
         {% else %}<p class="text-sm text-gray-600">Aucun signalement en attente.</p>{% endfor %}
     </section>
 
+    {% if verifs %}
+    <section class="bg-white border border-gray-200 rounded-2xl p-4">
+        <p class="font-bold text-gray-900 mb-2">Vérifications d’identité à faire</p>
+        {% for v in verifs %}
+        <div class="flex flex-wrap items-center gap-2 py-2 border-t border-gray-100 text-sm">
+            <span class="flex-1 min-w-0"><b>{{ v.boutique.nom_boutique }}</b> · {{ v.nom_complet }} · {{ v.date.strftime('%d/%m %H:%M') }}</span>
+            <a href="{{ url_for('boutique.moderation_boutique', boutique_id=v.boutique_id) }}#verification" class="font-semibold text-sky-700">Vérifier</a>
+        </div>
+        {% endfor %}
+    </section>
+    {% endif %}
+
     {% if contestations %}
     <section class="bg-white border border-gray-200 rounded-2xl p-4">
         <p class="font-bold text-gray-900 mb-2">Contestations à examiner</p>

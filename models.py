@@ -63,6 +63,7 @@ class Boutique(UserMixin, db.Model):
     regles_acceptees_le = db.Column(db.DateTime, nullable=True)
     certification = db.Column(db.String(10), nullable=True)        # None = automatique, 'oui' accordée, 'non' retirée
     spectateurs_bloques = db.Column(db.JSON, nullable=True)        # clés des spectateurs bloqués dans ses lives
+    identite_verifiee = db.Column(db.Boolean, nullable=False, default=False, server_default='false')
     momo_seuil = db.Column(db.Integer, nullable=True)              # alerte « solde bas » (FCFA)
     momo_grilles = db.Column(db.JSON, nullable=True)               # {'mixx': [[max, frais], …], 'flooz': […]}
     momo_reglages = db.Column(db.JSON, nullable=True)              # {'marchand': {'mixx': bool…}, 'annulation_max': {'mixx': F…}}
@@ -1093,6 +1094,42 @@ class LiveMessage(db.Model):
     date = db.Column(db.DateTime, default=datetime.utcnow)
 
     live = db.relationship('Live', backref=db.backref('messages', cascade='all, delete-orphan', lazy='dynamic'))
+
+
+class Avis(db.Model):
+    """Avis d'un client sur une commande livrée (note sur 5), visible sur les lives et le profil de la boutique."""
+    __tablename__ = 'avis'
+
+    id = db.Column(db.Integer, primary_key=True)
+    commande_id = db.Column(db.Integer, db.ForeignKey('commandes.id', ondelete='CASCADE'), unique=True, nullable=False)
+    boutique_id = db.Column(db.Integer, db.ForeignKey('boutiques.id', ondelete='CASCADE'), nullable=False, index=True)
+    note = db.Column(db.Integer, nullable=False)
+    texte = db.Column(db.Text, nullable=True)
+    nom = db.Column(db.String(40), nullable=True)
+    reponse = db.Column(db.Text, nullable=True)                 # réponse de la boutique
+    reponse_le = db.Column(db.DateTime, nullable=True)
+    masque = db.Column(db.Boolean, nullable=False, default=False)   # masqué par la modération
+    date = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+
+
+class VerificationIdentite(db.Model):
+    """Pièce d'identité + selfie du vendeur, vérifiés par la modération (jamais publics)."""
+    __tablename__ = 'verifications_identite'
+
+    id = db.Column(db.Integer, primary_key=True)
+    boutique_id = db.Column(db.Integer, db.ForeignKey('boutiques.id', ondelete='CASCADE'), nullable=False, index=True)
+    nom_complet = db.Column(db.String(120), nullable=False)
+    piece = db.deferred(db.Column(db.LargeBinary, nullable=False))
+    piece_mime = db.Column(db.String(30), nullable=False)
+    selfie = db.deferred(db.Column(db.LargeBinary, nullable=False))
+    selfie_mime = db.Column(db.String(30), nullable=False)
+    statut = db.Column(db.String(12), nullable=False, default='en_attente')   # en_attente | validee | refusee
+    motif = db.Column(db.String(300), nullable=True)
+    traite_par = db.Column(db.String(120), nullable=True)
+    traite_le = db.Column(db.DateTime, nullable=True)
+    date = db.Column(db.DateTime, default=datetime.utcnow)
+
+    boutique = db.relationship('Boutique', backref=db.backref('verifications', cascade='all, delete-orphan', lazy='dynamic'))
 
 
 class AbonneLive(db.Model):

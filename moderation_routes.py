@@ -10,7 +10,7 @@ import moderation
 from boutique_routes import (boutique_bp, boutique_connectee, qui, gestion_requise, GESTION_ABONNEMENTS, GERANT_SEUL,
                              admin_connecte)
 from live_routes import live_bp, _cle_spectateur, _live_public
-from models import db, Boutique, Live, LiveMessage, Sanction, Signalement
+from models import db, Avis, Boutique, Live, LiveMessage, Sanction, Signalement, VerificationIdentite
 
 CONSOLE = {'moderation_console', 'moderation_boutique', 'moderation_sanctionner', 'moderation_lever', 'moderation_rejeter',
            'moderation_contestation', 'moderation_certifier', 'moderation_couper_live'}
@@ -114,7 +114,8 @@ def moderation_console():
                                       db.or_(Sanction.fin.is_(None), Sanction.fin > maintenant))
                 .order_by(Sanction.debut.desc()).all())
     en_direct = Live.query.filter_by(statut='en_direct').order_by(Live.debut.desc()).all()
-    return render_template('boutique/moderation.html', ouverts=ouverts, lives_en_revue=lives_en_revue, contestations=contestations,
+    verifs = VerificationIdentite.query.filter_by(statut='en_attente').order_by(VerificationIdentite.date).all()
+    return render_template('boutique/moderation.html', ouverts=ouverts, verifs=verifs, lives_en_revue=lives_en_revue, contestations=contestations,
                            en_cours=en_cours, en_direct=en_direct, motifs=moderation.MOTIFS, types=moderation.TYPES_SANCTION,
                            boutiques=Boutique.query.order_by(Boutique.nom_boutique).all(),
                            messages={m.id: m for m in LiveMessage.query.filter(LiveMessage.id.in_(
@@ -134,7 +135,9 @@ def moderation_boutique(boutique_id):
                            points=moderation.points(b), reco_type=reco_type, reco_jours=reco_jours,
                            types=moderation.TYPES_SANCTION, motifs=moderation.MOTIFS, maintenant=datetime.utcnow(),
                            certifications=moderation.CERTIFICATIONS, est_certifiee=abonnement.certifie(b),
-                           lives_=b.lives.order_by(Live.created_at.desc()).limit(10).all())
+                           lives_=b.lives.order_by(Live.created_at.desc()).limit(10).all(),
+                           verifs=b.verifications.order_by(VerificationIdentite.date.desc()).limit(5).all(),
+                           avis=Avis.query.filter_by(boutique_id=b.id).order_by(Avis.date.desc()).limit(30).all())
 
 
 @boutique_bp.route('/moderation/boutique/<int:boutique_id>/sanctionner', methods=['POST'])

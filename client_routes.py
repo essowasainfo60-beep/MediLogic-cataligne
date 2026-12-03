@@ -937,9 +937,21 @@ def suivi(code):
     memoriser_commande(commande)
     cle_push = notifications.cles_vapid()[0] if commande.statut in ('nouvelle', 'confirmee', 'en_livraison') else None
     cle_nouveautes = notifications.cles_vapid()[0]
+    import confiance
+    from models import Avis
     return render_template('client/suivi.html', commande=commande, boutique=commande.boutique, fcfa=msg.fcfa,
+                           avis_possible=confiance.avis_possible(commande), mon_avis=Avis.query.filter_by(commande_id=commande.id).first(),
                            messages_non_lus=discussions.non_lus(commande.discussion, 'client') if commande.discussion else 0,
                            cle_push=cle_push, cle_nouveautes=cle_nouveautes, position=suivi_gps.situation(commande))
+
+@client_bp.route('/suivi/<code>/avis', methods=['POST'])
+def suivi_avis(code):
+    """Le client note la boutique (1 à 5 étoiles) après la livraison."""
+    import confiance
+    commande = Commande.query.filter_by(code_suivi=code).first_or_404()
+    _, erreur = confiance.laisser_avis(commande, request.form.get('note'), request.form.get('texte'))
+    flash(erreur or 'Merci pour votre avis !', 'danger' if erreur else 'success')
+    return redirect(url_for('client.suivi', code=code))
 
 @client_bp.route('/suivi/<code>/etat')
 def suivi_etat(code):
