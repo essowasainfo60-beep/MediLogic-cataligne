@@ -50,7 +50,13 @@
 
   <!-- Vidéo -->
   <div class="rounded-2xl overflow-hidden bg-black border border-white/10">
-    {% if integ and integ.type == 'iframe' %}
+    {% if integ and integ.type == 'livralive' %}
+    <div class="relative w-full mx-auto bg-black" style="aspect-ratio: 9 / 16; max-height: 70vh;">
+      <video id="direct" class="absolute inset-0 w-full h-full object-cover" playsinline autoplay muted aria-label="Vidéo du live"></video>
+      <p id="attenteDirect" class="absolute inset-0 flex items-center justify-center text-center px-6 text-slate-300">{{ 'Connexion au live…' if live.statut == 'en_direct' else ('Le live est terminé. Merci !' if live.statut == 'termine' else 'Le live va bientôt commencer' ~ (' (' ~ live.prevu_le.strftime('%d/%m à %H:%M') ~ ')' if live.prevu_le else '') ~ '. Abonnez-vous pour être prévenu !') }}</p>
+      <button type="button" id="btnSon" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 bg-white text-gray-900 rounded-full px-4 py-2 text-sm font-bold"><i class="fas fa-volume-high mr-1"></i> Activer le son</button>
+    </div>
+    {% elif integ and integ.type == 'iframe' %}
     <div class="relative w-full mx-auto" style="aspect-ratio: 9 / 16; max-height: 62vh;">
       <iframe id="video" data-src="{{ integ.src }}" title="Vidéo du live" class="absolute inset-0 w-full h-full" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
       <button type="button" id="chargerVideo" class="hidden absolute inset-0 w-full h-full bg-black/80 text-white font-bold"><i class="fas fa-play mr-1"></i> Mode économie : touchez pour lancer la vidéo</button>
@@ -361,5 +367,49 @@
   setInterval(rafraichir, 3000);
 })();
 </script>
+{% if integ and integ.type == 'livralive' %}
+<script src="https://cdn.jsdelivr.net/npm/livekit-client@2.9.0/dist/livekit-client.umd.js"></script>
+<script>
+(function () {
+  const LK = window.LivekitClient;
+  const URL_JETON = {{ url_for('live.jeton_spectateur', code=live.code)|tojson }};
+  const URL_ETAT = {{ url_for('live.etat', code=live.code)|tojson }};
+  const v = document.getElementById('direct'), attente = document.getElementById('attenteDirect'), son = document.getElementById('btnSon');
+  let salle = null, enCours = false;
+  async function connecter() {
+    if (!LK || salle || enCours) return;
+    enCours = true;
+    try {
+      const r = await fetch(URL_JETON, { credentials: 'same-origin' });
+      if (!r.ok) { enCours = false; return; }
+      const d = await r.json();
+      salle = new LK.Room({ adaptiveStream: true, dynacast: true });
+      salle.on(LK.RoomEvent.TrackSubscribed, (piste) => {
+        if (piste.kind === 'video') { piste.attach(v); attente.classList.add('hidden'); }
+        else if (piste.kind === 'audio') { const a = piste.attach(); a.classList.add('hidden'); document.body.appendChild(a); }
+        if (!salle.canPlaybackAudio) son.classList.remove('hidden');
+      });
+      salle.on(LK.RoomEvent.TrackUnsubscribed, (piste) => { piste.detach(); if (piste.kind === 'video') { attente.textContent = 'Le vendeur se reconnecte…'; attente.classList.remove('hidden'); } });
+      salle.on(LK.RoomEvent.AudioPlaybackStatusChanged, () => son.classList.toggle('hidden', salle.canPlaybackAudio));
+      salle.on(LK.RoomEvent.Disconnected, () => { salle = null; });
+      await salle.connect(d.url, d.jeton);
+      attente.textContent = 'Le vendeur prépare sa caméra…';
+    } catch (e) { salle = null; }
+    enCours = false;
+  }
+  son.addEventListener('click', async () => { v.muted = false; try { await salle.startAudio(); } catch (e) {} son.classList.add('hidden'); });
+  v.addEventListener('click', () => { if (v.muted) son.click(); });
+  // Se connecte dès que le live est en direct (et se reconnecte si besoin)
+  async function surveiller() {
+    try {
+      const d = await (await fetch(URL_ETAT + '?depuis=999999999', { credentials: 'same-origin' })).json();
+      if (d.statut === 'en_direct') connecter();
+      if (d.statut === 'termine' && salle) { salle.disconnect(); attente.textContent = 'Le live est terminé. Merci !'; attente.classList.remove('hidden'); }
+    } catch (e) {}
+  }
+  surveiller(); setInterval(surveiller, 5000);
+})();
+</script>
+{% endif %}
 </body>
 </html>

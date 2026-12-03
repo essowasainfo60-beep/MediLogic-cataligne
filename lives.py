@@ -16,7 +16,8 @@ from models import db, Article, Commande, Live, LiveMessage, LiveSpectateur
 
 NOM_APPLI = os.environ.get('LIVE_NOM_APPLI') or 'LivraLive'
 STATUTS = {'prevu': 'À venir', 'en_direct': 'En direct', 'termine': 'Terminé'}
-PLATEFORMES = {'youtube': 'YouTube', 'facebook': 'Facebook', 'tiktok': 'TikTok', 'instagram': 'Instagram', 'autre': 'Autre lien'}
+PLATEFORMES = {'livralive': 'LivraLive (filmé dans l’application)', 'youtube': 'YouTube', 'facebook': 'Facebook', 'tiktok': 'TikTok',
+               'instagram': 'Instagram', 'autre': 'Autre lien'}
 PRESENCE = timedelta(seconds=35)          # un spectateur compte tant qu'il a donné signe de vie depuis…
 PAUSE_MESSAGE = timedelta(seconds=3)       # un commentaire toutes les 3 secondes au plus par spectateur
 MAX_ARTICLES = 60
@@ -35,6 +36,8 @@ def plateforme_du_lien(lien):
 
 def integration(live):
     """Comment montrer la vidéo : {'type': 'iframe', 'src': …} (YouTube, Facebook) ou {'type': 'lien', 'href': …}."""
+    if live.plateforme == 'livralive':
+        return {'type': 'livralive'}
     lien = (live.lien or '').strip()
     if not lien:
         return None
@@ -71,7 +74,7 @@ def _ids_articles(boutique, ids):
     return [i for i in propres if i in valides][:MAX_ARTICLES]
 
 
-def enregistrer(boutique, live=None, titre='', lien='', articles=None, prevu_le=None):
+def enregistrer(boutique, live=None, titre='', lien='', articles=None, prevu_le=None, mode=None):
     """Crée ou modifie un live. Renvoie (live, None) ou (None, erreur)."""
     titre = (titre or '').strip()[:120]
     if not titre:
@@ -82,7 +85,10 @@ def enregistrer(boutique, live=None, titre='', lien='', articles=None, prevu_le=
     if live is None:
         live = Live(boutique_id=boutique.id, code=nouveau_code())
         db.session.add(live)
-    live.titre, live.lien, live.plateforme = titre, lien or None, plateforme_du_lien(lien)
+    if mode == 'livralive':                      # filmé dans LivraLive (notre propre live)
+        live.titre, live.lien, live.plateforme = titre, None, 'livralive'
+    else:
+        live.titre, live.lien, live.plateforme = titre, lien or None, plateforme_du_lien(lien)
     live.articles = _ids_articles(boutique, articles)
     if live.epingle_id not in (live.articles or []):
         live.epingle_id = (live.articles or [None])[0]

@@ -229,6 +229,22 @@ def import_maboutik():
     return redirect(url_for('admin.admin_dashboard'))
 
 
+@admin_bp.route('/video', methods=['GET', 'POST'])
+@admin_required
+def serveur_video():
+    """Brancher notre serveur vidéo (LiveKit Cloud) : on colle les 3 informations du projet."""
+    import livestream
+    if request.method == 'POST':
+        if request.form.get('debrancher'):
+            livestream.debrancher()
+            flash('Serveur vidéo débranché : les lives repassent par les liens YouTube / Facebook / TikTok.', 'warning')
+        else:
+            erreur = livestream.enregistrer_config(request.form.get('url'), request.form.get('cle'), request.form.get('secret'))
+            flash(erreur or 'Serveur vidéo branché : les boutiques peuvent filmer leurs lives dans LivraLive.', 'danger' if erreur else 'success')
+        return redirect(url_for('admin.serveur_video'))
+    return render_template('admin/serveur_video.html', config=livestream.config())
+
+
 @admin_bp.route('/compte', methods=['GET', 'POST'])
 @admin_required
 def compte_admin():

@@ -30,7 +30,7 @@ MODULES = OrderedDict([
     ('live', ('Lives (LivraLive)', 'Lives de vente : vidéo, article épinglé, commandes et commentaires en direct', {
         'lives_liste', 'lives_creer', 'live_studio', 'live_modifier', 'live_demarrer', 'live_terminer', 'live_epingler',
         'live_etat', 'live_repondre', 'live_masquer', 'live_supprimer', 'live_bloquer', 'live_flash', 'live_flash_stop',
-        'live_promo', 'live_auto', 'live_tirage'})),
+        'live_promo', 'live_auto', 'live_tirage', 'live_jeton'})),
 ])
 # Articles et stock : ouverts dès qu'un module qui vend des articles est actif
 ARTICLES = {'articles', 'articles_archives', 'ajouter_article', 'modifier_article', 'archiver_article', 'restaurer_article',

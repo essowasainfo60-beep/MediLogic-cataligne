@@ -19,8 +19,19 @@
         <form method="POST" action="{{ url_for('boutique.lives_creer') }}" class="p-4 pt-0 space-y-3">
             <label class="block text-sm font-semibold text-gray-700">Titre du live
                 <input name="titre" required maxlength="120" placeholder="Ex. Arrivage robes wax et sacs" class="mt-1 w-full px-3 py-2.5 border border-gray-300 rounded-xl"></label>
-            <label class="block text-sm font-semibold text-gray-700">Lien du live <span class="font-normal text-gray-500">(YouTube, Facebook ou TikTok, à coller quand le live est lancé)</span>
-                <input name="lien" type="url" placeholder="https://…" class="mt-1 w-full px-3 py-2.5 border border-gray-300 rounded-xl"></label>
+            <fieldset class="space-y-2">
+                <legend class="text-sm font-semibold text-gray-700">Comment filmer ?</legend>
+                <label class="flex items-start gap-3 rounded-xl border-2 border-gray-200 p-3 cursor-pointer has-[:checked]:border-rose-500 has-[:checked]:bg-rose-50">
+                    <input type="radio" name="mode" value="livralive" class="mt-1 h-5 w-5" {{ 'checked' if video_branchee else 'disabled' }}>
+                    <span><b>Filmer avec mon téléphone dans {{ nom_appli }}</b> <span class="text-xs font-bold text-rose-700">recommandé</span>
+                        <span class="block text-xs text-gray-600">Votre live passe directement dans l’application, comme sur TikTok.{% if not video_branchee %} <b>Disponible quand l’administrateur aura branché le serveur vidéo.</b>{% endif %}</span></span>
+                </label>
+                <label class="flex items-start gap-3 rounded-xl border-2 border-gray-200 p-3 cursor-pointer has-[:checked]:border-rose-500 has-[:checked]:bg-rose-50">
+                    <input type="radio" name="mode" value="lien" class="mt-1 h-5 w-5" {{ '' if video_branchee else 'checked' }}>
+                    <span class="flex-1"><b>Utiliser un live YouTube, Facebook ou TikTok</b>
+                        <input name="lien" type="url" placeholder="https://… (à coller quand le live est lancé)" class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-xl text-sm"></span>
+                </label>
+            </fieldset>
             <label class="block text-sm font-semibold text-gray-700">Prévu le <span class="font-normal text-gray-500">(facultatif)</span>
                 <input name="prevu_le" type="datetime-local" class="mt-1 w-full px-3 py-2.5 border border-gray-300 rounded-xl"></label>
             <div>

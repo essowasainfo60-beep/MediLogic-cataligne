@@ -10,6 +10,7 @@ import lives_vente
 import lives_social
 import notifications
 import confiance
+import livestream
 import messages_whatsapp as msg
 import modules_boutique
 import stock
@@ -21,7 +22,7 @@ live_bp = Blueprint('live', __name__)
 
 STUDIO = {'lives_liste', 'lives_creer', 'live_studio', 'live_modifier', 'live_demarrer', 'live_terminer', 'live_epingler',
           'live_etat', 'live_repondre', 'live_masquer', 'live_supprimer', 'live_bloquer', 'live_flash', 'live_flash_stop',
-          'live_promo', 'live_auto', 'live_tirage'}
+          'live_promo', 'live_auto', 'live_tirage', 'live_jeton'}
 GESTION.update(STUDIO)           # gérant et gestionnaire (pas les vendeurs)
 
 
@@ -53,7 +54,7 @@ def lives_liste():
     b = boutique_connectee()
     liste = Live.query.filter_by(boutique_id=b.id).order_by(Live.created_at.desc()).limit(50).all()
     articles = Article.query.filter_by(boutique_id=b.id, archive=False).order_by(Article.numero).all()
-    return render_template('boutique/lives.html', lives_=liste, articles=articles, statuts=lives.STATUTS,
+    return render_template('boutique/lives.html', lives_=liste, articles=articles, statuts=lives.STATUTS, video_branchee=livestream.branche(),
                            nom_appli=lives.NOM_APPLI, bilans={l.id: lives.bilan(l) for l in liste}, fcfa=_fcfa)
 
 
@@ -88,7 +89,8 @@ def lives_creer():
     if bloque:
         return bloque
     live, erreur = lives.enregistrer(b, None, request.form.get('titre'), request.form.get('lien'),
-                                     request.form.getlist('articles'), _lire_moment(request.form.get('prevu_le')))
+                                     request.form.getlist('articles'), _lire_moment(request.form.get('prevu_le')),
+                                     mode=request.form.get('mode'))
     if erreur:
         flash(erreur, 'danger')
         return redirect(url_for('boutique.lives_liste'))
@@ -105,7 +107,7 @@ def live_studio(live_id):
     lien_public = url_for('live.regarder', code=live.code, _external=True)
     texte = (f"🔴 {b.nom_boutique} " + ('est en live' if live.statut == 'en_direct' else 'fait un live') +
              f" : {live.titre}\nRegardez et commandez ici : {lien_public}")
-    return render_template('boutique/live_studio.html', live=live, articles=lives.articles_du_live(live),
+    return render_template('boutique/live_studio.html', live=live, articles=lives.articles_du_live(live), video_branchee=livestream.branche(),
                            tous=Article.query.filter_by(boutique_id=b.id, archive=False).order_by(Article.numero).all(),
                            lien_public=lien_public, lien_partage='https://wa.me/?text=' + quote(texte),
                            texte_partage=texte, statuts=lives.STATUTS, plateformes=lives.PLATEFORMES,
@@ -119,7 +121,8 @@ def live_studio(live_id):
 def live_modifier(live_id):
     live = _live_boutique(live_id)
     _, erreur = lives.enregistrer(live.boutique, live, request.form.get('titre'), request.form.get('lien'),
-                                  request.form.getlist('articles'), _lire_moment(request.form.get('prevu_le')) or live.prevu_le)
+                                  request.form.getlist('articles'), _lire_moment(request.form.get('prevu_le')) or live.prevu_le,
+                                  mode=request.form.get('mode') or ('livralive' if live.plateforme == 'livralive' else None))
     flash(erreur or 'Live mis à jour', 'danger' if erreur else 'success')
     return redirect(url_for('boutique.live_studio', live_id=live.id))
 
@@ -194,6 +197,20 @@ def live_masquer(live_id, message_id):
     m.masque = not m.masque
     db.session.commit()
     return jsonify(success=True, masque=m.masque)
+
+
+@boutique_bp.route('/lives/<int:live_id>/jeton', methods=['POST'])
+@login_required
+def live_jeton(live_id):
+    """Jeton pour filmer le live depuis le téléphone de la boutique (notre propre vidéo)."""
+    live = _live_boutique(live_id)
+    bloque = _peut_faire_un_live(live.boutique)
+    if bloque or live.interrompu or live.plateforme != 'livralive':
+        return jsonify(success=False, message='Ce live ne peut pas être filmé.'), 403
+    j = livestream.jeton(live, f'vendeur-{live.boutique_id}', live.boutique.nom_boutique, filmer=True)
+    if not j:
+        return jsonify(success=False, message='Le serveur vidéo n’est pas encore branché (Administration → Serveur vidéo).'), 503
+    return jsonify(success=True, url=livestream.config()['url'], jeton=j)
 
 
 @boutique_bp.route('/lives/<int:live_id>/flash', methods=['POST'])
@@ -390,6 +407,18 @@ def regarder(code):
                            fiches=fiches, nom_appli=lives.NOM_APPLI, statuts=lives.STATUTS,
                            plateforme=lives.PLATEFORMES.get(live.plateforme or '', 'le live'),
                            motifs=__import__('moderation').MOTIFS)
+
+
+@live_bp.route('/<code>/jeton')
+def jeton_spectateur(code):
+    """Jeton pour regarder la vidéo du live (regarder seulement)."""
+    live = _live_public(code)
+    if not live or live.plateforme != 'livralive' or live.statut != 'en_direct':
+        return jsonify(success=False), 404
+    j = livestream.jeton(live, f'spect-{_cle_spectateur()}', 'Spectateur')
+    if not j:
+        return jsonify(success=False), 503
+    return jsonify(success=True, url=livestream.config()['url'], jeton=j)
 
 
 @live_bp.route('/<code>/etat')

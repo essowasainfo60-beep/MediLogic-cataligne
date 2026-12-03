@@ -21,9 +21,29 @@
         <div class="bg-white border border-gray-200 rounded-2xl p-3"><p class="text-xs text-gray-600">Montant commandé</p><p class="text-xl font-extrabold" id="montantCmd">0 F</p></div>
     </div>
 
+    {% if live.plateforme == 'livralive' %}
+    <!-- Notre propre live : la caméra du téléphone -->
+    <div class="bg-black rounded-2xl overflow-hidden relative">
+        <video id="apercu" class="w-full max-h-[60vh] object-cover" style="aspect-ratio: 9 / 16;" playsinline muted autoplay aria-label="Aperçu de votre caméra"></video>
+        <p id="etatCamera" class="absolute top-2 left-2 text-xs font-bold rounded-md px-2 py-1 bg-white/20 text-white">Caméra éteinte</p>
+        <div class="absolute bottom-2 inset-x-2 flex justify-center gap-2">
+            <button type="button" id="btnRetourner" class="hidden rounded-full bg-white/25 text-white w-11 h-11" aria-label="Changer de caméra"><i class="fas fa-camera-rotate"></i></button>
+            <button type="button" id="btnMicro" class="hidden rounded-full bg-white/25 text-white w-11 h-11" aria-label="Couper le micro"><i class="fas fa-microphone"></i></button>
+        </div>
+    </div>
+    {% if not video_branchee %}
+    <p class="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">Le serveur vidéo n’est pas encore branché : l’administrateur doit le brancher dans « Administration → Serveur vidéo ».</p>
+    {% endif %}
+    {% endif %}
+
     <!-- Démarrer / terminer -->
     <div class="bg-white border border-gray-200 rounded-2xl p-4 space-y-3">
-        {% if live.statut != 'en_direct' %}
+        {% if live.plateforme == 'livralive' %}
+        <label class="flex items-center gap-2 text-sm {{ 'hidden' if live.statut == 'en_direct' }}"><input type="checkbox" id="annoncerLive" checked class="h-5 w-5"> Prévenir mes abonnés sur leur téléphone</label>
+        <button type="button" id="btnFilmer" class="w-full bg-red-600 text-white rounded-xl py-3.5 text-lg font-extrabold" {{ 'disabled' if not video_branchee }}><i class="fas fa-circle mr-1"></i> {{ 'Reprendre la caméra' if live.statut == 'en_direct' else 'Démarrer le direct' }}</button>
+        <button type="button" id="btnArreter" class="{{ '' if live.statut == 'en_direct' else 'hidden' }} w-full bg-gray-900 text-white rounded-xl py-3 font-bold"><i class="fas fa-stop mr-1"></i> Terminer le live</button>
+        <p class="text-xs text-gray-600">Gardez cette page ouverte pendant le live (l’écran reste allumé). Les commentaires et les commandes s’affichent plus bas.</p>
+        {% elif live.statut != 'en_direct' %}
         <form method="POST" action="{{ url_for('boutique.live_demarrer', live_id=live.id) }}" class="space-y-2">
             {% if not live.lien %}<p class="text-sm text-amber-800 bg-amber-50 rounded-xl px-3 py-2"><i class="fas fa-circle-info mr-1"></i> Lancez d’abord votre live sur YouTube, Facebook ou TikTok, puis collez son lien ci-dessous (« Vidéo du live ») pour que vos clients le voient ici.</p>{% endif %}
             <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="annoncer" value="1" checked class="h-5 w-5"> Prévenir mes clients abonnés sur leur téléphone</label>
@@ -116,7 +136,8 @@
         <summary class="px-4 py-3 font-bold text-gray-900 cursor-pointer"><i class="fas fa-pen mr-1"></i> Vidéo du live, titre et articles</summary>
         <form method="POST" action="{{ url_for('boutique.live_modifier', live_id=live.id) }}" class="p-4 pt-0 space-y-3">
             <label class="block text-sm font-semibold text-gray-700">Titre <input name="titre" required maxlength="120" value="{{ live.titre }}" class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-xl"></label>
-            <label class="block text-sm font-semibold text-gray-700">Lien de la vidéo (YouTube, Facebook ou TikTok)
+            {% if live.plateforme == 'livralive' %}<input type="hidden" name="mode" value="livralive">{% endif %}
+            <label class="{{ 'hidden' if live.plateforme == 'livralive' }} block text-sm font-semibold text-gray-700">Lien de la vidéo (YouTube, Facebook ou TikTok)
                 <input name="lien" type="url" value="{{ live.lien or '' }}" placeholder="https://youtube.com/live/… ou https://www.facebook.com/…/videos/…" class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-xl">
                 <span class="block text-xs font-normal text-gray-600 mt-1">YouTube et Facebook : la vidéo s’affiche dans {{ nom_appli }}. TikTok : vos clients ont un bouton pour ouvrir TikTok, et gardent ici les articles et les commentaires.</span></label>
             <div class="max-h-60 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -212,4 +233,73 @@
     setInterval(rafraichir, 3000);
 })();
 </script>
+{% if live.plateforme == 'livralive' and video_branchee %}
+<script src="https://cdn.jsdelivr.net/npm/livekit-client@2.9.0/dist/livekit-client.umd.js"></script>
+<script>
+(function () {
+    const LK = window.LivekitClient;
+    const URL_JETON = {{ url_for('boutique.live_jeton', live_id=live.id)|tojson }};
+    const URL_DEMARRER = {{ url_for('boutique.live_demarrer', live_id=live.id)|tojson }};
+    const URL_TERMINER = {{ url_for('boutique.live_terminer', live_id=live.id)|tojson }};
+    const CLE = 'lv_film_{{ live.id }}';
+    const $ = (id) => document.getElementById(id);
+    let salle = null, video = null, audio = null, face = 'user', verrou = null;
+    function etat(t, rouge) { const e = $('etatCamera'); e.textContent = t; e.className = 'absolute top-2 left-2 text-xs font-bold rounded-md px-2 py-1 ' + (rouge ? 'bg-red-600 text-white' : 'bg-white/20 text-white'); }
+    async function garderEcranAllume() { try { if ('wakeLock' in navigator) verrou = await navigator.wakeLock.request('screen'); } catch (e) {} }
+    async function filmer(annoncer) {
+        if (!LK) { alert('Impossible de charger le module vidéo : vérifiez la connexion internet.'); return; }
+        $('btnFilmer').disabled = true; etat('Connexion…');
+        try {
+            const r = await fetch(URL_JETON, { method: 'POST' });
+            const d = await r.json();
+            if (!r.ok || !d.success) throw new Error(d.message || 'Accès refusé');
+            salle = new LK.Room({ adaptiveStream: true, dynacast: true });
+            salle.on(LK.RoomEvent.Disconnected, () => etat('Coupé : touchez « Reprendre la caméra »', true));
+            salle.on(LK.RoomEvent.Reconnecting, () => etat('Reconnexion…', true));
+            salle.on(LK.RoomEvent.Reconnected, () => etat('● EN DIRECT', true));
+            await salle.connect(d.url, d.jeton);
+            const pistes = await LK.createLocalTracks({ audio: true, video: { facingMode: face, resolution: LK.VideoPresets.h540.resolution } });
+            for (const p of pistes) {
+                await salle.localParticipant.publishTrack(p, { simulcast: true });
+                if (p.kind === 'video') { video = p; p.attach($('apercu')); } else { audio = p; }
+            }
+            try { localStorage.setItem(CLE, '1'); } catch (e) {}
+            if ({{ (live.statut != 'en_direct')|tojson }}) {
+                const fd = new FormData(); if (annoncer) fd.append('annoncer', '1');
+                await fetch(URL_DEMARRER, { method: 'POST', body: fd });
+            }
+            etat('● EN DIRECT', true); garderEcranAllume();
+            $('btnFilmer').classList.add('hidden'); $('btnArreter').classList.remove('hidden');
+            $('btnRetourner').classList.remove('hidden'); $('btnMicro').classList.remove('hidden');
+        } catch (e) {
+            etat('Caméra éteinte'); $('btnFilmer').disabled = false;
+            alert('Le direct n’a pas pu démarrer : ' + e.message + ' — Autorisez la caméra et le micro, puis réessayez.');
+        }
+    }
+    $('btnFilmer').addEventListener('click', () => filmer($('annoncerLive') && $('annoncerLive').checked));
+    $('btnArreter').addEventListener('click', async () => {
+        if (!confirm('Terminer le live ?')) return;
+        try { localStorage.removeItem(CLE); } catch (e) {}
+        try { if (salle) await salle.disconnect(); } catch (e) {}
+        [video, audio].forEach((p) => { try { p && p.stop(); } catch (e) {} });
+        await fetch(URL_TERMINER, { method: 'POST' });
+        location.reload();
+    });
+    $('btnRetourner').addEventListener('click', async () => {
+        if (!video) return; face = face === 'user' ? 'environment' : 'user';
+        try { await video.restartTrack({ facingMode: face }); } catch (e) { alert('Impossible de changer de caméra'); }
+    });
+    $('btnMicro').addEventListener('click', async () => {
+        if (!audio) return;
+        if (audio.isMuted) { await audio.unmute(); $('btnMicro').innerHTML = '<i class="fas fa-microphone"></i>'; }
+        else { await audio.mute(); $('btnMicro').innerHTML = '<i class="fas fa-microphone-slash"></i>'; }
+    });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && salle) garderEcranAllume(); });
+    // Le direct était en cours (page rechargée après un réglage) : la caméra repart toute seule
+    let reprendre = false;
+    try { reprendre = localStorage.getItem(CLE) === '1'; } catch (e) {}
+    if ({{ (live.statut == 'en_direct')|tojson }} && reprendre) filmer(false);
+})();
+</script>
+{% endif %}
 {% endblock %}
