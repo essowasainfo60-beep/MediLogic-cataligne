@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+
+{% block title %}Studio live - {{ live.titre }}{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto px-4 space-y-4 pb-24">
+    <a href="{{ url_for('boutique.lives_liste') }}" class="inline-flex items-center gap-1 text-sm font-semibold text-gray-700"><i class="fas fa-arrow-left"></i> Lives</a>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="min-w-0">
+            <h1 class="text-2xl font-extrabold text-gray-900 truncate">{{ live.titre }}</h1>
+            <p class="text-sm text-gray-600">{{ plateformes.get(live.plateforme or '', 'Pas encore de lien vidéo') }}{% if live.prevu_le and live.statut == 'prevu' %} · prévu le {{ live.prevu_le.strftime('%d/%m à %H:%M') }}{% endif %}</p>
+        </div>
+        <span id="badgeStatut" class="text-sm font-bold rounded-full px-3 py-1 {{ {'en_direct': 'bg-red-600 text-white', 'prevu': 'bg-sky-100 text-sky-800', 'termine': 'bg-gray-100 text-gray-700'}[live.statut] }}">{{ '● ' if live.statut == 'en_direct' }}{{ statuts[live.statut] }}</span>
+    </div>
+
+    <!-- Commandes du direct -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="bg-white border border-gray-200 rounded-2xl p-3"><p class="text-xs text-gray-600">Spectateurs</p><p class="text-2xl font-extrabold"><span id="nbSpect">0</span> <span class="text-xs font-normal text-gray-600">max <span id="nbMax">{{ live.spectateurs_max }}</span></span></p></div>
+        <div class="bg-white border border-gray-200 rounded-2xl p-3"><p class="text-xs text-gray-600">Cœurs</p><p class="text-2xl font-extrabold">❤ <span id="nbCoeurs">{{ live.coeurs }}</span></p></div>
+        <div class="bg-green-800 text-white rounded-2xl p-3"><p class="text-xs text-green-100">Commandes</p><p class="text-2xl font-extrabold" id="nbCmd">0</p></div>
+        <div class="bg-white border border-gray-200 rounded-2xl p-3"><p class="text-xs text-gray-600">Montant commandé</p><p class="text-xl font-extrabold" id="montantCmd">0 F</p></div>
+    </div>
+
+    <!-- Démarrer / terminer -->
+    <div class="bg-white border border-gray-200 rounded-2xl p-4 space-y-3">
+        {% if live.statut != 'en_direct' %}
+        <form method="POST" action="{{ url_for('boutique.live_demarrer', live_id=live.id) }}" class="space-y-2">
+            {% if not live.lien %}<p class="text-sm text-amber-800 bg-amber-50 rounded-xl px-3 py-2"><i class="fas fa-circle-info mr-1"></i> Lancez d’abord votre live sur YouTube, Facebook ou TikTok, puis collez son lien ci-dessous (« Vidéo du live ») pour que vos clients le voient ici.</p>{% endif %}
+            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="annoncer" value="1" checked class="h-5 w-5"> Prévenir mes clients abonnés sur leur téléphone</label>
+            <button class="w-full bg-red-600 text-white rounded-xl py-3.5 text-lg font-extrabold"><i class="fas fa-circle mr-1"></i> {{ 'Reprendre le direct' if live.statut == 'termine' else 'Démarrer le direct' }}</button>
+        </form>
+        {% else %}
+        <form method="POST" action="{{ url_for('boutique.live_terminer', live_id=live.id) }}" onsubmit="return confirm('Terminer le live ?')">
+            <button class="w-full bg-gray-900 text-white rounded-xl py-3 font-bold"><i class="fas fa-stop mr-1"></i> Terminer le live</button>
+        </form>
+        {% endif %}
+        <div class="flex flex-wrap gap-2">
+            <a href="{{ lien_partage }}" target="_blank" rel="noopener" class="flex-1 text-center bg-green-700 text-white rounded-xl py-2.5 font-semibold"><i class="fab fa-whatsapp mr-1"></i> Partager le lien</a>
+            <a href="{{ lien_public }}" target="_blank" rel="noopener" class="flex-1 text-center bg-white border border-gray-300 rounded-xl py-2.5 font-semibold text-gray-800"><i class="fas fa-eye mr-1"></i> Voir comme un client</a>
+        </div>
+        <p class="text-xs text-gray-600 break-all">Lien {{ nom_appli }} : <b>{{ lien_public }}</b> · à dire pendant le live : code <b class="font-mono">{{ live.code }}</b></p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Article à l'écran -->
+        <div class="bg-white border border-gray-200 rounded-2xl p-4">
+            <p class="font-bold text-gray-900 mb-1">Article à l’écran</p>
+            <p class="text-xs text-gray-600 mb-3">Touchez l’article que vous montrez : il s’affiche chez vos clients avec le bouton « Commander ».</p>
+            <div class="grid grid-cols-3 gap-2" id="grilleEpingle">
+                {% for a in articles %}
+                {% set p = (a.photos_urls or [])|select|first %}
+                <button type="button" data-epingler="{{ a.id }}" class="text-left rounded-xl border-2 overflow-hidden {{ 'border-red-600 ring-2 ring-red-200' if a.id == live.epingle_id else 'border-gray-200' }}">
+                    {% if p %}<img src="{{ p }}" alt="" class="w-full aspect-square object-cover">{% else %}<div class="w-full aspect-square bg-gray-100 flex items-center justify-center text-gray-400"><i class="fas fa-box"></i></div>{% endif %}
+                    <span class="block px-1.5 py-1 text-[11px] font-semibold leading-tight line-clamp-2">n°{{ a.numero }} {{ a.nom }}</span>
+                </button>
+                {% else %}
+                <p class="col-span-3 text-sm text-gray-600">Aucun article : ajoutez-en dans « Modifier le live ».</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Commentaires -->
+        <div class="bg-white border border-gray-200 rounded-2xl p-4 flex flex-col">
+            <p class="font-bold text-gray-900 mb-2">Commentaires</p>
+            <div id="filMessages" class="flex-1 min-h-48 max-h-96 overflow-y-auto space-y-1.5 text-sm"></div>
+            <form id="formReponse" class="mt-3 flex gap-2">
+                <input id="reponse" maxlength="200" placeholder="Répondre à tous…" class="flex-1 px-3 py-2 border border-gray-300 rounded-xl">
+                <button class="bg-rose-700 text-white px-4 rounded-xl font-semibold" aria-label="Envoyer"><i class="fas fa-paper-plane"></i></button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modifier -->
+    <details class="bg-white border border-gray-200 rounded-2xl" {{ 'open' if not live.lien and live.statut == 'prevu' }}>
+        <summary class="px-4 py-3 font-bold text-gray-900 cursor-pointer"><i class="fas fa-pen mr-1"></i> Vidéo du live, titre et articles</summary>
+        <form method="POST" action="{{ url_for('boutique.live_modifier', live_id=live.id) }}" class="p-4 pt-0 space-y-3">
+            <label class="block text-sm font-semibold text-gray-700">Titre <input name="titre" required maxlength="120" value="{{ live.titre }}" class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-xl"></label>
+            <label class="block text-sm font-semibold text-gray-700">Lien de la vidéo (YouTube, Facebook ou TikTok)
+                <input name="lien" type="url" value="{{ live.lien or '' }}" placeholder="https://youtube.com/live/… ou https://www.facebook.com/…/videos/…" class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-xl">
+                <span class="block text-xs font-normal text-gray-600 mt-1">YouTube et Facebook : la vidéo s’affiche dans {{ nom_appli }}. TikTok : vos clients ont un bouton pour ouvrir TikTok, et gardent ici les articles et les commentaires.</span></label>
+            <div class="max-h-60 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {% for a in tous %}
+                <label class="flex items-center gap-2 rounded-lg border border-gray-200 px-2 py-1.5 text-sm cursor-pointer has-[:checked]:border-rose-500 has-[:checked]:bg-rose-50">
+                    <input type="checkbox" name="articles" value="{{ a.id }}" class="h-4 w-4 flex-shrink-0" {{ 'checked' if a.id in (live.articles or []) }}>
+                    <span class="truncate">n°{{ a.numero }} · {{ a.nom }}</span><span class="ml-auto text-xs text-gray-600">{{ fcfa(a.prix) }}</span>
+                </label>
+                {% endfor %}
+            </div>
+            <button class="bg-rose-700 text-white px-4 py-2.5 rounded-xl font-semibold">Enregistrer</button>
+        </form>
+        {% if live.statut != 'en_direct' %}
+        <form method="POST" action="{{ url_for('boutique.live_supprimer', live_id=live.id) }}" class="px-4 pb-4" onsubmit="return confirm('Supprimer ce live ?')">
+            <button class="text-sm text-red-700 font-semibold">Supprimer ce live</button>
+        </form>
+        {% endif %}
+    </details>
+</div>
+<script>
+(function () {
+    const URL_ETAT = {{ url_for('boutique.live_etat', live_id=live.id)|tojson }};
+    const URL_EPINGLER = {{ url_for('boutique.live_epingler', live_id=live.id)|tojson }};
+    const URL_MESSAGE = {{ url_for('boutique.live_repondre', live_id=live.id)|tojson }};
+    const URL_MASQUER = {{ url_for('boutique.live_masquer', live_id=live.id, message_id=0)|tojson }}.replace(/0\/masquer$/, '');
+    const f = (n) => Math.round(n).toLocaleString('fr-FR').replace(/\s/g, ' ') + ' F';
+    let dernier = 0;
+    const fil = document.getElementById('filMessages');
+    function ligne(m) {
+        let p = document.querySelector('[data-mid="' + m.id + '"]');
+        if (!p) {
+            p = document.createElement('div'); p.dataset.mid = m.id;
+            p.className = 'flex items-start gap-2 rounded-lg px-2 py-1';
+            p.innerHTML = '<span class="flex-1 min-w-0"><b class="nom"></b> <span class="txt"></span></span><button type="button" class="masq text-xs text-gray-600 shrink-0"></button>';
+            p.querySelector('.masq').addEventListener('click', async () => {
+                const r = await fetch(URL_MASQUER + m.id + '/masquer', { method: 'POST' });
+                const d = await r.json(); m.masque = d.masque; ligne(m);
+            });
+            fil.appendChild(p);
+        }
+        p.querySelector('.nom').textContent = m.nom + (m.boutique ? ' (vous)' : '') + ' :';
+        p.querySelector('.txt').textContent = m.texte;
+        p.style.opacity = m.masque ? .4 : 1;
+        p.classList.toggle('bg-rose-50', !!m.boutique);
+        p.querySelector('.masq').textContent = m.boutique ? '' : (m.masque ? 'Afficher' : 'Masquer');
+    }
+    async function rafraichir() {
+        try {
+            const r = await fetch(URL_ETAT + '?depuis=' + dernier);
+            if (!r.ok) return;
+            const d = await r.json();
+            document.getElementById('nbSpect').textContent = d.spectateurs;
+            document.getElementById('nbMax').textContent = d.bilan.spectateurs_max;
+            document.getElementById('nbCoeurs').textContent = d.coeurs;
+            document.getElementById('nbCmd').textContent = d.bilan.commandes;
+            document.getElementById('montantCmd').textContent = f(d.bilan.montant);
+            const enBas = fil.scrollTop + fil.clientHeight >= fil.scrollHeight - 20;
+            d.messages.forEach((m) => { ligne(m); dernier = Math.max(dernier, m.id); });
+            if (enBas) fil.scrollTop = fil.scrollHeight;
+        } catch (e) {}
+    }
+    document.querySelectorAll('[data-epingler]').forEach((b) => b.addEventListener('click', async () => {
+        const r = await fetch(URL_EPINGLER, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ article_id: +b.dataset.epingler }) });
+        if (r.ok) document.querySelectorAll('[data-epingler]').forEach((x) => {
+            const actif = x === b;
+            x.classList.toggle('border-red-600', actif); x.classList.toggle('ring-2', actif); x.classList.toggle('ring-red-200', actif); x.classList.toggle('border-gray-200', !actif);
+        });
+    }));
+    document.getElementById('formReponse').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const t = document.getElementById('reponse');
+        if (!t.value.trim()) return;
+        await fetch(URL_MESSAGE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texte: t.value }) });
+        t.value = ''; rafraichir();
+    });
+    rafraichir();
+    setInterval(rafraichir, 3000);
+})();
+</script>
+{% endblock %}

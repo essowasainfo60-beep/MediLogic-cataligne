@@ -3473,3 +3473,4 @@ def livraisons():
 
 # Espace Mixx & Flooz (routes dans momo_routes.py, ajoutées à ce blueprint)
 import momo_routes  # noqa: E402,F401
+import live_routes  # noqa: E402,F401  (studio des lives + application publique)

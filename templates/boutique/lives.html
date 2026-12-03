@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block title %}Lives - {{ current_user.nom_boutique }}{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto px-4 space-y-4 pb-24">
+    <div>
+        <h1 class="text-2xl font-extrabold text-gray-900"><i class="fas fa-tower-broadcast text-rose-600 mr-1"></i> Lives de vente</h1>
+        <p class="text-sm text-gray-600">Faites votre live sur YouTube, Facebook ou TikTok : vos clients le regardent sur <b>{{ nom_appli }}</b>, voient l’article que vous montrez et commandent en un geste.</p>
+    </div>
+
+    <!-- Nouveau live -->
+    <details class="bg-white border border-gray-200 rounded-2xl" {{ 'open' if not lives_ }}>
+        <summary class="px-4 py-3 font-bold text-gray-900 cursor-pointer"><i class="fas fa-plus mr-1 text-rose-600"></i> Préparer un live</summary>
+        <form method="POST" action="{{ url_for('boutique.lives_creer') }}" class="p-4 pt-0 space-y-3">
+            <label class="block text-sm font-semibold text-gray-700">Titre du live
+                <input name="titre" required maxlength="120" placeholder="Ex. Arrivage robes wax et sacs" class="mt-1 w-full px-3 py-2.5 border border-gray-300 rounded-xl"></label>
+            <label class="block text-sm font-semibold text-gray-700">Lien du live <span class="font-normal text-gray-500">(YouTube, Facebook ou TikTok, à coller quand le live est lancé)</span>
+                <input name="lien" type="url" placeholder="https://…" class="mt-1 w-full px-3 py-2.5 border border-gray-300 rounded-xl"></label>
+            <label class="block text-sm font-semibold text-gray-700">Prévu le <span class="font-normal text-gray-500">(facultatif)</span>
+                <input name="prevu_le" type="datetime-local" class="mt-1 w-full px-3 py-2.5 border border-gray-300 rounded-xl"></label>
+            <div>
+                <p class="text-sm font-semibold text-gray-700">Articles à montrer <span class="font-normal text-gray-500">({{ articles|length }} articles · même cachés du catalogue)</span></p>
+                <input type="search" placeholder="Filtrer…" oninput="filtrerArticles(this.value)" class="mt-1 w-full px-3 py-2 border border-gray-300 rounded-xl text-sm">
+                <div id="choixArticles" class="mt-2 max-h-72 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    {% for a in articles %}
+                    <label data-nom="{{ (a.numero ~ ' ' ~ a.nom)|lower }}" class="flex items-center gap-2 rounded-lg border border-gray-200 px-2 py-1.5 text-sm cursor-pointer has-[:checked]:border-rose-500 has-[:checked]:bg-rose-50">
+                        <input type="checkbox" name="articles" value="{{ a.id }}" class="h-4 w-4 flex-shrink-0">
+                        {% set p = (a.photos_urls or [])|select|first %}
+                        {% if p %}<img src="{{ p }}" alt="" class="h-8 w-8 rounded object-cover flex-shrink-0">{% endif %}
+                        <span class="truncate">n°{{ a.numero }} · {{ a.nom }}</span>
+                        <span class="ml-auto text-xs text-gray-600 whitespace-nowrap">{{ fcfa(a.prix) }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+            <button class="w-full bg-rose-700 text-white rounded-xl py-3 font-bold">Créer le live</button>
+        </form>
+    </details>
+
+    <!-- Mes lives -->
+    {% for l in lives_ %}
+    <a href="{{ url_for('boutique.live_studio', live_id=l.id) }}" class="block bg-white border border-gray-200 rounded-2xl p-4 hover:bg-gray-50">
+        <div class="flex items-center justify-between gap-2">
+            <p class="font-bold text-gray-900 truncate">{{ l.titre }}</p>
+            <span class="text-xs font-bold rounded-full px-2 py-0.5 whitespace-nowrap {{ {'en_direct': 'bg-red-600 text-white', 'prevu': 'bg-sky-100 text-sky-800', 'termine': 'bg-gray-100 text-gray-700'}[l.statut] }}">{{ '● ' if l.statut == 'en_direct' }}{{ statuts[l.statut] }}</span>
+        </div>
+        <p class="text-xs text-gray-600 mt-1">{{ (l.debut or l.prevu_le or l.created_at).strftime('%d/%m/%Y %H:%M') }} · {{ (l.articles or [])|length }} article(s)
+            · {{ bilans[l.id].commandes }} commande(s) · {{ fcfa(bilans[l.id].montant) }} · ❤ {{ bilans[l.id].coeurs }}</p>
+    </a>
+    {% else %}
+    <p class="text-sm text-gray-600">Aucun live pour l’instant.</p>
+    {% endfor %}
+</div>
+<script>
+function filtrerArticles(q) {
+    q = (q || '').toLowerCase();
+    document.querySelectorAll('#choixArticles [data-nom]').forEach((l) => { l.style.display = !q || l.dataset.nom.includes(q) ? '' : 'none'; });
+}
+</script>
+{% endblock %}

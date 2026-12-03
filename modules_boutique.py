@@ -27,12 +27,15 @@ MODULES = OrderedDict([
     ('momo', ('Mixx & Flooz', 'Dépôts, retraits et transferts mobile money du kiosque', {
         'momo_accueil', 'momo_operateur', 'momo_operation', 'momo_detail', 'momo_photo', 'momo_annuler', 'momo_caisses',
         'momo_point', 'momo_reglages', 'momo_journal_csv', 'momo_historique', 'momo_recu', 'momo_lire_sms', 'momo_partage'})),
+    ('live', ('Lives (LivraLive)', 'Lives de vente : vidéo, article épinglé, commandes et commentaires en direct', {
+        'lives_liste', 'lives_creer', 'live_studio', 'live_modifier', 'live_demarrer', 'live_terminer', 'live_epingler',
+        'live_etat', 'live_repondre', 'live_masquer', 'live_supprimer'})),
 ])
 # Articles et stock : ouverts dès qu'un module qui vend des articles est actif
 ARTICLES = {'articles', 'articles_archives', 'ajouter_article', 'modifier_article', 'archiver_article', 'restaurer_article',
             'supprimer_photo', 'photo_principale', 'envoyer_video', 'inventaire', 'entree_stock', 'mouvements_stock',
             'synchro_page', 'synchro_cle'}
-VENDENT_ARTICLES = {'catalogue', 'commandes', 'comptoir'}
+VENDENT_ARTICLES = {'catalogue', 'commandes', 'comptoir', 'live'}
 # Page d'arrivée selon les modules actifs (accueil d'une boutique qui ne fait pas de commandes)
 ACCUEILS = [('commandes', 'boutique.dashboard'), ('comptoir', 'boutique.vendre'), ('momo', 'boutique.momo_accueil'),
             ('catalogue', 'boutique.articles')]

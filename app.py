@@ -40,6 +40,8 @@ from client_routes import client_bp
 app.register_blueprint(admin_bp, url_prefix='/admin')
 app.register_blueprint(boutique_bp, url_prefix='/boutique')
 app.register_blueprint(client_bp, url_prefix='/')
+from live_routes import live_bp  # noqa: E402
+app.register_blueprint(live_bp, url_prefix='/live')
 # API appelée par Ma Boutik (serveur à serveur, protégée par la clé de la boutique, pas de formulaire)
 from client_routes import synchro_maboutik as _vue_synchro
 csrf.exempt(_vue_synchro)
@@ -130,7 +132,7 @@ def mettre_a_jour_schema():
     inspecteur = inspect(db.engine)
     with db.engine.begin() as conn:
         colonnes_commandes = {c['name'] for c in inspecteur.get_columns('commandes')}
-        for nom, definition in [('statut', "VARCHAR(20) NOT NULL DEFAULT 'nouvelle'"),
+        for nom, definition in [('live_id', 'INTEGER'), ('statut', "VARCHAR(20) NOT NULL DEFAULT 'nouvelle'"),
                                 ('latitude', 'FLOAT'), ('longitude', 'FLOAT'),
                                 ('livreur_id', 'INTEGER REFERENCES livreurs(id)'),
                                 ('code_livraison', 'VARCHAR(32) UNIQUE'),

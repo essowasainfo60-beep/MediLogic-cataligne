@@ -1,0 +1,251 @@
+"""Lives : le studio de la boutique (dans LivraPlus) et l'application publique LivraLive (/live)."""
+import secrets
+from datetime import datetime
+
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, session, url_for, Response
+from flask_login import login_required
+
+import lives
+import messages_whatsapp as msg
+import modules_boutique
+import stock
+from boutique_routes import boutique_bp, boutique_connectee, qui, GESTION
+from models import db, Article, Boutique, Live
+from urllib.parse import quote
+
+live_bp = Blueprint('live', __name__)
+
+STUDIO = {'lives_liste', 'lives_creer', 'live_studio', 'live_modifier', 'live_demarrer', 'live_terminer', 'live_epingler',
+          'live_etat', 'live_repondre', 'live_masquer', 'live_supprimer'}
+GESTION.update(STUDIO)           # gérant et gestionnaire (pas les vendeurs)
+
+
+def _fcfa(n):
+    return f"{n or 0:,.0f} F".replace(',', ' ')
+
+
+def _live_boutique(live_id):
+    live = db.session.get(Live, live_id)
+    if not live or live.boutique_id != boutique_connectee().id:
+        abort(404)
+    return live
+
+
+def _lire_moment(valeur):
+    for fmt in ('%Y-%m-%dT%H:%M', '%Y-%m-%d'):
+        try:
+            return datetime.strptime((valeur or '').strip(), fmt)
+        except ValueError:
+            pass
+    return None
+
+
+# ==================== STUDIO (boutique) ====================
+
+@boutique_bp.route('/lives')
+@login_required
+def lives_liste():
+    b = boutique_connectee()
+    liste = Live.query.filter_by(boutique_id=b.id).order_by(Live.created_at.desc()).limit(50).all()
+    articles = Article.query.filter_by(boutique_id=b.id, archive=False).order_by(Article.numero).all()
+    return render_template('boutique/lives.html', lives_=liste, articles=articles, statuts=lives.STATUTS,
+                           nom_appli=lives.NOM_APPLI, bilans={l.id: lives.bilan(l) for l in liste}, fcfa=_fcfa)
+
+
+@boutique_bp.route('/lives', methods=['POST'])
+@login_required
+def lives_creer():
+    b = boutique_connectee()
+    live, erreur = lives.enregistrer(b, None, request.form.get('titre'), request.form.get('lien'),
+                                     request.form.getlist('articles'), _lire_moment(request.form.get('prevu_le')))
+    if erreur:
+        flash(erreur, 'danger')
+        return redirect(url_for('boutique.lives_liste'))
+    flash(f'Live « {live.titre} » créé : partagez le lien à vos clients, puis démarrez-le.', 'success')
+    return redirect(url_for('boutique.live_studio', live_id=live.id))
+
+
+@boutique_bp.route('/lives/<int:live_id>')
+@login_required
+def live_studio(live_id):
+    live = _live_boutique(live_id)
+    b = live.boutique
+    lien_public = url_for('live.regarder', code=live.code, _external=True)
+    texte = (f"🔴 {b.nom_boutique} " + ('est en live' if live.statut == 'en_direct' else 'fait un live') +
+             f" : {live.titre}\nRegardez et commandez ici : {lien_public}")
+    return render_template('boutique/live_studio.html', live=live, articles=lives.articles_du_live(live),
+                           tous=Article.query.filter_by(boutique_id=b.id, archive=False).order_by(Article.numero).all(),
+                           lien_public=lien_public, lien_partage='https://wa.me/?text=' + quote(texte),
+                           texte_partage=texte, statuts=lives.STATUTS, plateformes=lives.PLATEFORMES,
+                           integ=lives.integration(live), nom_appli=lives.NOM_APPLI, fcfa=_fcfa)
+
+
+@boutique_bp.route('/lives/<int:live_id>/modifier', methods=['POST'])
+@login_required
+def live_modifier(live_id):
+    live = _live_boutique(live_id)
+    _, erreur = lives.enregistrer(live.boutique, live, request.form.get('titre'), request.form.get('lien'),
+                                  request.form.getlist('articles'), _lire_moment(request.form.get('prevu_le')) or live.prevu_le)
+    flash(erreur or 'Live mis à jour', 'danger' if erreur else 'success')
+    return redirect(url_for('boutique.live_studio', live_id=live.id))
+
+
+@boutique_bp.route('/lives/<int:live_id>/demarrer', methods=['POST'])
+@login_required
+def live_demarrer(live_id):
+    live = _live_boutique(live_id)
+    lives.demarrer(live)
+    n = 0
+    if request.form.get('annoncer'):
+        try:
+            n = lives.annoncer(live)
+        except Exception:
+            n = 0
+    flash('🔴 Vous êtes en direct !' + (f' {n} client(s) prévenu(s) sur leur téléphone.' if n else ''), 'success')
+    return redirect(url_for('boutique.live_studio', live_id=live.id))
+
+
+@boutique_bp.route('/lives/<int:live_id>/terminer', methods=['POST'])
+@login_required
+def live_terminer(live_id):
+    live = _live_boutique(live_id)
+    lives.terminer(live)
+    flash('Live terminé. Le bilan est affiché ci-dessous.', 'success')
+    return redirect(url_for('boutique.live_studio', live_id=live.id))
+
+
+@boutique_bp.route('/lives/<int:live_id>/epingler', methods=['POST'])
+@login_required
+def live_epingler(live_id):
+    live = _live_boutique(live_id)
+    ok = lives.epingler(live, request.form.get('article_id', type=int) or (request.get_json(silent=True) or {}).get('article_id'))
+    if request.is_json or request.accept_mimetypes.best == 'application/json':
+        return jsonify(success=ok, epingle_id=live.epingle_id)
+    return redirect(url_for('boutique.live_studio', live_id=live.id))
+
+
+@boutique_bp.route('/lives/<int:live_id>/etat')
+@login_required
+def live_etat(live_id):
+    live = _live_boutique(live_id)
+    ms = lives.messages(live, request.args.get('depuis', type=int) or 0, avec_masques=True)
+    return jsonify(statut=live.statut, spectateurs=lives.spectateurs(live), coeurs=live.coeurs or 0,
+                   epingle_id=live.epingle_id, bilan=lives.bilan(live),
+                   messages=[{'id': m.id, 'nom': m.nom, 'texte': m.texte, 'boutique': m.de_boutique, 'masque': m.masque,
+                              'heure': m.date.strftime('%H:%M')} for m in ms])
+
+
+@boutique_bp.route('/lives/<int:live_id>/message', methods=['POST'])
+@login_required
+def live_repondre(live_id):
+    live = _live_boutique(live_id)
+    d = request.get_json(silent=True) or request.form
+    m, erreur = lives.poster(live, d.get('texte'), nom=live.boutique.nom_boutique, de_boutique=True)
+    return jsonify(success=not erreur, message=erreur), (400 if erreur else 200)
+
+
+@boutique_bp.route('/lives/<int:live_id>/message/<int:message_id>/masquer', methods=['POST'])
+@login_required
+def live_masquer(live_id, message_id):
+    live = _live_boutique(live_id)
+    m = live.messages.filter_by(id=message_id).first_or_404()
+    m.masque = not m.masque
+    db.session.commit()
+    return jsonify(success=True, masque=m.masque)
+
+
+@boutique_bp.route('/lives/<int:live_id>/supprimer', methods=['POST'])
+@login_required
+def live_supprimer(live_id):
+    live = _live_boutique(live_id)
+    if live.statut == 'en_direct':
+        flash('Terminez d’abord le live.', 'warning')
+        return redirect(url_for('boutique.live_studio', live_id=live.id))
+    db.session.delete(live)
+    db.session.commit()
+    flash('Live supprimé', 'success')
+    return redirect(url_for('boutique.lives_liste'))
+
+
+# ==================== APPLICATION PUBLIQUE (LivraLive) ====================
+
+def _live_public(code):
+    live = Live.query.filter_by(code=(code or '').upper()).first()
+    if not live or not live.boutique.active or 'live' not in modules_boutique.actifs(live.boutique):
+        return None
+    return live
+
+
+def _cle_spectateur():
+    if not session.get('lv_cle'):
+        session['lv_cle'] = secrets.token_hex(8)
+    return session['lv_cle']
+
+
+@live_bp.route('/manifest.json')
+def manifeste():
+    import json
+    m = {'name': lives.NOM_APPLI, 'short_name': lives.NOM_APPLI, 'description': 'Lives de vente : regardez, commentez, commandez',
+         'id': '/live/', 'start_url': '/live/', 'scope': '/', 'display': 'standalone', 'background_color': '#111827',
+         'theme_color': '#be123c', 'lang': 'fr', 'orientation': 'portrait',
+         'icons': [{'src': '/static/icons/icon-192.png', 'sizes': '192x192', 'type': 'image/png', 'purpose': 'any maskable'},
+                   {'src': '/static/icons/icon-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'any maskable'}]}
+    return Response(json.dumps(m, ensure_ascii=False), mimetype='application/manifest+json')
+
+
+@live_bp.route('/')
+def accueil():
+    """Le fil : lives en direct, puis à venir, puis replays récents, de toutes les boutiques."""
+    visibles = [l for l in Live.query.filter(Live.statut.in_(('en_direct', 'prevu', 'termine')))
+                .order_by(Live.debut.desc().nullslast(), Live.created_at.desc()).limit(120).all()
+                if l.boutique.active and 'live' in modules_boutique.actifs(l.boutique)]
+    en_direct = [l for l in visibles if l.statut == 'en_direct']
+    a_venir = sorted([l for l in visibles if l.statut == 'prevu'], key=lambda l: l.prevu_le or l.created_at)[:20]
+    replays = [l for l in visibles if l.statut == 'termine' and l.lien and l.fin
+               and (datetime.utcnow() - l.fin).days < 14][:20]
+    return render_template('live/accueil.html', en_direct=en_direct, a_venir=a_venir, replays=replays,
+                           nom_appli=lives.NOM_APPLI, spectateurs={l.id: lives.spectateurs(l) for l in en_direct})
+
+
+@live_bp.route('/<code>')
+def regarder(code):
+    live = _live_public(code)
+    if not live:
+        return render_template('client/lien_invalide.html'), 404
+    _cle_spectateur()
+    session['last_boutique_id'] = live.boutique_id          # le panier se remplit dans cette boutique
+    session['live_id'] = live.id                            # la commande sera marquée « Live »
+    reserves = stock.reserves(live.boutique_id)
+    fiches = [lives.fiche_article(a, reserves) for a in lives.articles_du_live(live)]
+    return render_template('live/regarder.html', live=live, b=live.boutique, integ=lives.integration(live),
+                           fiches=fiches, nom_appli=lives.NOM_APPLI, statuts=lives.STATUTS,
+                           plateforme=lives.PLATEFORMES.get(live.plateforme or '', 'le live'))
+
+
+@live_bp.route('/<code>/etat')
+def etat(code):
+    live = _live_public(code)
+    if not live:
+        return jsonify(statut='introuvable'), 404
+    n = lives.presence(live, _cle_spectateur()) if live.statut == 'en_direct' else lives.spectateurs(live)
+    ms = lives.messages(live, request.args.get('depuis', type=int) or 0)
+    return jsonify(statut=live.statut, spectateurs=n, coeurs=live.coeurs or 0, epingle_id=live.epingle_id,
+                   messages=[{'id': m.id, 'nom': m.nom, 'texte': m.texte, 'boutique': m.de_boutique} for m in ms])
+
+
+@live_bp.route('/<code>/message', methods=['POST'])
+def commenter(code):
+    live = _live_public(code)
+    if not live:
+        abort(404)
+    d = request.get_json(silent=True) or request.form
+    m, erreur = lives.poster(live, d.get('texte'), nom=d.get('nom'), cle=_cle_spectateur())
+    return jsonify(success=not erreur, message=erreur), (400 if erreur else 200)
+
+
+@live_bp.route('/<code>/coeur', methods=['POST'])
+def coeur(code):
+    live = _live_public(code)
+    if not live or live.statut != 'en_direct':
+        abort(404)
+    return jsonify(coeurs=lives.coeur(live, (request.get_json(silent=True) or {}).get('n', 1)))

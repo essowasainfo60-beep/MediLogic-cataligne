@@ -397,6 +397,7 @@ class Commande(db.Model):
     date_livraison = db.Column(db.DateTime, nullable=True)
     # D'où vient la commande : catalogue en ligne, ou saisie par la boutique (live TikTok…)
     source = db.Column(db.String(30), nullable=False, default='catalogue', server_default='catalogue')
+    live_id = db.Column(db.Integer, nullable=True)                 # commande passée pendant un live (lives.py)
     zone_id = db.Column(db.Integer, db.ForeignKey('zones.id'), nullable=True)
     stock_deduit = db.Column(db.Boolean, nullable=False, default=False, server_default='0')
     # total = sous-total des articles + frais de livraison (montant à encaisser)
@@ -464,6 +465,7 @@ class Commande(db.Model):
         'telephone': 'Appel téléphonique',
         'boutique': 'En boutique',
         'comptoir': 'Vente au comptoir',
+        'live': 'Live (LivraLive)',
         'autre': 'Autre',
     }
 
@@ -991,6 +993,55 @@ class Formule(db.Model):
     ordre = db.Column(db.Integer, nullable=False, default=0)
     visible = db.Column(db.Boolean, nullable=False, default=True)     # proposée aux boutiques
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class Live(db.Model):
+    """Live de vente d'une boutique (voir lives.py) : la vidéo passe par YouTube / Facebook / TikTok (en
+    attendant notre propre serveur vidéo), les articles, commentaires, cœurs et commandes sont chez nous."""
+    __tablename__ = 'lives'
+
+    id = db.Column(db.Integer, primary_key=True)
+    boutique_id = db.Column(db.Integer, db.ForeignKey('boutiques.id'), nullable=False, index=True)
+    code = db.Column(db.String(12), unique=True, nullable=False)          # lien public /live/<code>
+    titre = db.Column(db.String(120), nullable=False)
+    plateforme = db.Column(db.String(20), nullable=True)                  # youtube | facebook | tiktok | instagram | autre
+    lien = db.Column(db.String(500), nullable=True)                       # lien du live (ou du replay)
+    statut = db.Column(db.String(12), nullable=False, default='prevu')    # prevu | en_direct | termine
+    prevu_le = db.Column(db.DateTime, nullable=True)
+    debut = db.Column(db.DateTime, nullable=True)
+    fin = db.Column(db.DateTime, nullable=True)
+    articles = db.Column(db.JSON, nullable=True)                          # ids des articles montrés, dans l'ordre
+    epingle_id = db.Column(db.Integer, nullable=True)                     # article mis en avant à l'écran
+    coeurs = db.Column(db.Integer, nullable=False, default=0)
+    spectateurs_max = db.Column(db.Integer, nullable=False, default=0)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    boutique = db.relationship('Boutique', backref=db.backref('lives', cascade='all, delete-orphan', lazy='dynamic'))
+
+
+class LiveMessage(db.Model):
+    __tablename__ = 'lives_messages'
+
+    id = db.Column(db.Integer, primary_key=True)
+    live_id = db.Column(db.Integer, db.ForeignKey('lives.id', ondelete='CASCADE'), nullable=False, index=True)
+    nom = db.Column(db.String(40), nullable=False)
+    texte = db.Column(db.String(200), nullable=False)
+    de_boutique = db.Column(db.Boolean, nullable=False, default=False)
+    masque = db.Column(db.Boolean, nullable=False, default=False)
+    spectateur = db.Column(db.String(32), nullable=True)
+    date = db.Column(db.DateTime, default=datetime.utcnow)
+
+    live = db.relationship('Live', backref=db.backref('messages', cascade='all, delete-orphan', lazy='dynamic'))
+
+
+class LiveSpectateur(db.Model):
+    __tablename__ = 'lives_spectateurs'
+    __table_args__ = (db.UniqueConstraint('live_id', 'cle', name='uq_live_spectateur'),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    live_id = db.Column(db.Integer, db.ForeignKey('lives.id', ondelete='CASCADE'), nullable=False, index=True)
+    cle = db.Column(db.String(32), nullable=False)
+    vu_a = db.Column(db.DateTime, default=datetime.utcnow, index=True)
 
 
 class OperationMomo(db.Model):

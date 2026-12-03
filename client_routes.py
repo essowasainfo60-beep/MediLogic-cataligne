@@ -17,6 +17,7 @@ from utils import enregistrer_photo
 import stock
 import demandes
 import modules_boutique
+import lives
 from models import db, Boutique, Article, Commande, Photo, Zone, Livreur, enregistrer_avec_numero
 
 client_bp = Blueprint('client', __name__)
@@ -237,7 +238,7 @@ def ajouter_panier():
     reserves = stock.reserves(article.boutique_id)
     dispo_article = stock.disponible(article, None, reserves)
     epuise = dispo_article is not None and dispo_article <= 0
-    if article.archive or not article.en_ligne or epuise or not visitee or article.boutique_id != visitee.id:
+    if article.archive or not lives.visible(article) or epuise or not visitee or article.boutique_id != visitee.id:
         if veut_json:
             return jsonify(success=False, message='Article épuisé' if epuise else 'Article indisponible'), 400
         flash('Article indisponible', 'danger')
@@ -314,7 +315,7 @@ def rafraichir_panier(panier):
     messages, propre = [], {}
     for cle, item in panier.items():
         article = db.session.get(Article, item.get('article_id')) if item.get('article_id') else None
-        if not article or article.archive or not article.en_ligne or article.boutique_id != item.get('boutique_id'):
+        if not article or article.archive or not lives.visible(article) or article.boutique_id != item.get('boutique_id'):
             messages.append(f"« {item['nom']} » n'est plus en vente : retiré de votre panier.")
             continue
         variante = item.get('variante')
@@ -497,6 +498,11 @@ def valider_commande():
         latitude=lire_coordonnee(request.form.get('latitude'), 90),
         longitude=lire_coordonnee(request.form.get('longitude'), 180),
     )
+    # Commande passée depuis un live : source « Live », rattachée au live (bilan du live)
+    from models import Live
+    live_vu = db.session.get(Live, session.get('live_id')) if session.get('live_id') else None
+    if live_vu and live_vu.boutique_id == boutique.id and live_vu.statut in ('en_direct', 'prevu', 'termine'):
+        commande.source, commande.live_id = 'live', live_vu.id
     if commande.latitude is None or commande.longitude is None or not gps_fiable:
         commande.latitude = commande.longitude = None
     enregistrer_avec_numero(commande, 'numero_commande', Commande.prochain_numero)
