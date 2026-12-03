@@ -243,6 +243,16 @@ def manifeste():
     return Response(json.dumps(m, ensure_ascii=False), mimetype='application/manifest+json')
 
 
+@live_bp.route('/partager')
+def partager():
+    """Faire connaître l'application : QR code à imprimer, WhatsApp, mode d'emploi pour l'installer."""
+    lien = url_for('live.accueil', _external=True)
+    message = (f"📺 Découvre {lives.NOM_APPLI} : les lives des boutiques, tu regardes et tu commandes en direct !\n"
+               f"Installe-la ici : {lien}\n"
+               "(Android : ouvre dans Chrome puis « Installer » · iPhone : Safari → Partager → Sur l’écran d’accueil)")
+    return render_template('live/partager.html', lien=lien, message=message, nom_appli=lives.NOM_APPLI)
+
+
 @live_bp.route('/')
 def accueil():
     """Le fil : lives en direct, puis à venir, puis replays récents, de toutes les boutiques."""

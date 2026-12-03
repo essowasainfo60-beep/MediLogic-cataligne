@@ -16,7 +16,10 @@
 <header class="sticky top-0 z-30 bg-[#0b0f19]/95 backdrop-blur border-b border-white/10">
   <div class="max-w-xl mx-auto px-4 py-3 flex items-center justify-between">
     <p class="text-xl font-extrabold"><span class="text-rose-400">{{ nom_appli }}</span></p>
-    <button type="button" id="installer" class="hidden text-sm font-semibold bg-white text-gray-900 rounded-full px-3 py-1.5"><i class="fas fa-download mr-1"></i> Installer</button>
+    <span class="flex gap-2">
+      <button type="button" id="installer" class="hidden text-sm font-semibold bg-white text-gray-900 rounded-full px-3 py-1.5"><i class="fas fa-download mr-1"></i> Installer</button>
+      <a href="{{ url_for('live.partager') }}" class="text-sm font-semibold bg-white/10 rounded-full px-3 py-1.5"><i class="fas fa-share-nodes mr-1"></i> Inviter</a>
+    </span>
   </div>
 </header>
 <main class="max-w-xl mx-auto px-4 space-y-6 pt-4">

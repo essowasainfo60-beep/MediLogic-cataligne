@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111827">
+<title>Installer {{ nom_appli }}</title>
+<link rel="manifest" href="{{ url_for('live.manifeste') }}">
+<link rel="icon" href="/static/icons/icon-192.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #0b0f19; color: #f1f5f9; }
+  @media print { body { background: #fff; color: #000; } .pas-imprimer { display: none !important; } .affiche { border: 2px solid #000; } }
+</style>
+</head>
+<body class="pb-12">
+<main class="max-w-md mx-auto px-4 pt-6 space-y-5">
+  <!-- L'affiche (imprimable) -->
+  <section class="affiche bg-white text-gray-900 rounded-3xl p-6 text-center space-y-3">
+    <p class="text-3xl font-extrabold"><span class="text-rose-700">{{ nom_appli }}</span></p>
+    <p class="font-semibold">Les lives des boutiques : regardez, commentez, commandez en direct.</p>
+    <div id="qr" class="flex justify-center py-2" role="img" aria-label="QR code vers {{ lien }}"></div>
+    <p class="text-sm">Scannez avec l’appareil photo du téléphone</p>
+    <p class="font-mono font-bold break-all text-sm">{{ lien }}</p>
+  </section>
+
+  <!-- Partager -->
+  <section class="pas-imprimer grid grid-cols-2 gap-2">
+    <a href="https://wa.me/?text={{ message|urlencode }}" target="_blank" rel="noopener" class="col-span-2 text-center bg-green-600 text-white rounded-2xl py-3.5 font-bold">Envoyer sur WhatsApp</a>
+    <a href="https://www.facebook.com/sharer/sharer.php?u={{ lien|urlencode }}" target="_blank" rel="noopener" class="text-center bg-blue-700 text-white rounded-2xl py-3 font-semibold">Facebook</a>
+    <button type="button" id="copier" class="bg-white text-gray-900 rounded-2xl py-3 font-semibold">Copier le lien</button>
+    <button type="button" onclick="window.print()" class="col-span-2 bg-white/10 border border-white/20 rounded-2xl py-3 font-semibold">Imprimer l’affiche (QR code)</button>
+  </section>
+
+  <!-- Installer -->
+  <section class="pas-imprimer bg-white/5 border border-white/10 rounded-2xl p-4 space-y-3 text-sm">
+    <p class="font-bold text-base">Installer {{ nom_appli }} sur le téléphone</p>
+    <button type="button" id="installer" class="hidden w-full bg-rose-600 text-white rounded-xl py-3 font-bold">Installer maintenant</button>
+    <div>
+      <p class="font-semibold">Android (Chrome)</p>
+      <ol class="list-decimal pl-5 text-slate-300 space-y-0.5">
+        <li>Ouvrez le lien dans <b>Chrome</b> (si WhatsApp l’ouvre ailleurs : menu ⋮ → « Ouvrir dans Chrome »).</li>
+        <li>Touchez <b>« Installer »</b> en bas de l’écran, ou le menu <b>⋮</b> → <b>« Ajouter à l’écran d’accueil »</b> / <b>« Installer l’application »</b>.</li>
+        <li>L’icône {{ nom_appli }} apparaît avec vos applications.</li>
+      </ol>
+    </div>
+    <div>
+      <p class="font-semibold">iPhone (Safari)</p>
+      <ol class="list-decimal pl-5 text-slate-300 space-y-0.5">
+        <li>Ouvrez le lien dans <b>Safari</b>.</li>
+        <li>Touchez le bouton <b>Partager</b> (carré avec une flèche vers le haut).</li>
+        <li>Choisissez <b>« Sur l’écran d’accueil »</b>, puis <b>« Ajouter »</b>.</li>
+      </ol>
+    </div>
+    <p class="text-slate-400">Rien à télécharger sur le Play Store : l’application est légère et se met à jour toute seule.</p>
+  </section>
+  <p class="pas-imprimer text-center"><a href="{{ url_for('live.accueil') }}" class="text-rose-300 font-semibold">Voir les lives</a></p>
+</main>
+<script>
+  new QRCode(document.getElementById('qr'), { text: {{ lien|tojson }}, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
+  document.getElementById('copier').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText({{ lien|tojson }}); document.getElementById('copier').textContent = 'Lien copié ✓'; } catch (e) { prompt('Copiez le lien :', {{ lien|tojson }}); }
+  });
+  let evt = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); evt = e; document.getElementById('installer').classList.remove('hidden'); });
+  document.getElementById('installer').addEventListener('click', () => { if (evt) { evt.prompt(); evt = null; } });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+</script>
+</body>
+</html>
