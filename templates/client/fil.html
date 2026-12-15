@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<meta name="theme-color" content="#000000">
+<title>{{ boutique.nom_boutique }}</title>
+<meta property="og:title" content="{{ boutique.nom_boutique }}">
+{% if boutique.logo_url %}<meta property="og:image" content="{{ boutique.logo_url }}">{% endif %}
+<link rel="icon" href="/static/icons/icon-192.png">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; overscroll-behavior: none; }
+  #fil { height: 100dvh; overflow-y: scroll; scroll-snap-type: y mandatory; scrollbar-width: none; }
+  #fil::-webkit-scrollbar { display: none; }
+  .slide { height: 100dvh; scroll-snap-align: start; scroll-snap-stop: always; position: relative; overflow: hidden; background: #000; }
+  .slide.cache { display: none; }
+  .medias { position: absolute; inset: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .medias::-webkit-scrollbar { display: none; }
+  .media { flex: 0 0 100%; height: 100%; scroll-snap-align: center; position: relative; }
+  .media img, .media video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+  .media .fond { object-fit: cover; filter: blur(28px) brightness(.45); transform: scale(1.2); }
+  .points { position: absolute; left: 0; right: 0; top: calc(max(12px, env(safe-area-inset-top)) + 96px); display: flex; justify-content: center; gap: 5px; z-index: 5; pointer-events: none; }
+  .points span { width: 6px; height: 6px; border-radius: 9999px; background: rgba(255,255,255,.4); transition: all .2s; }
+  .points span.actif { width: 16px; background: #fff; }
+  .ombre { background: linear-gradient(to top, rgba(0,0,0,.85), rgba(0,0,0,0) 50%), linear-gradient(to bottom, rgba(0,0,0,.55), rgba(0,0,0,0) 22%); }
+  .act { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; font-weight: 700; text-shadow: 0 1px 3px #000; }
+  .act i { font-size: 28px; }
+  .coeur-vol { position: absolute; font-size: 90px; pointer-events: none; z-index: 20; animation: pop .8s ease-out forwards; }
+  @keyframes pop { 0% { transform: scale(.3); opacity: 1 } 60% { transform: scale(1.1); opacity: 1 } 100% { transform: scale(1.4); opacity: 0 } }
+  .puce { white-space: nowrap; border-radius: 9999px; padding: 5px 12px; font-size: 13px; font-weight: 700; background: rgba(255,255,255,.16); }
+  .puce.actif { background: #fff; color: #111; }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  .muet { position: absolute; left: 12px; top: calc(max(12px, env(safe-area-inset-top)) + 96px); z-index: 6; background: rgba(0,0,0,.55); border-radius: 9999px; padding: 4px 10px; font-size: 12px; }
+</style>
+</head>
+<body>
+<!-- Haut : boutique, filtres, panier -->
+<div class="fixed top-0 inset-x-0 z-30 pt-[max(10px,env(safe-area-inset-top))] pointer-events-none">
+  <div class="flex items-center gap-2 px-3">
+    <button type="button" id="btnMenu" class="pointer-events-auto flex items-center gap-2 min-w-0 flex-1 text-left" aria-label="Infos de la boutique">
+      {% if boutique.logo_url %}<img src="{{ boutique.logo_url }}" alt="" class="h-9 w-9 rounded-full object-contain bg-white flex-shrink-0">
+      {% else %}<span class="h-9 w-9 rounded-full bg-purple-600 flex items-center justify-center font-extrabold flex-shrink-0">{{ boutique.nom_boutique[:1]|upper }}</span>{% endif %}
+      <span class="min-w-0"><span class="flex items-center gap-1 font-extrabold truncate drop-shadow">{{ boutique.nom_boutique }}{% with b=boutique, taille=16 %}{% include '_certifie.html' %}{% endwith %}</span>
+        <span class="block text-[11px] text-white/80 drop-shadow">{{ fiches|length }} articles · touchez pour les infos</span></span>
+    </button>
+    <a href="{{ url_for('client.catalogue', code=boutique.lien_public, vue='liste') }}" class="pointer-events-auto h-10 w-10 rounded-full bg-black/40 flex items-center justify-center" aria-label="Voir en liste" title="Voir en liste"><i class="fas fa-table-cells-large"></i></a>
+    <a href="{{ url_for('client.voir_panier') }}" class="pointer-events-auto relative h-10 w-10 rounded-full bg-black/40 flex items-center justify-center" aria-label="Mon panier">
+      <i class="fas fa-bag-shopping"></i>
+      <span id="nbPanier" class="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-rose-600 text-[11px] font-extrabold flex items-center justify-center {{ '' if panier_quantite else 'hidden' }}">{{ panier_quantite }}</span>
+    </a>
+  </div>
+  <div id="puces" class="pointer-events-auto flex gap-2 overflow-x-auto px-3 pt-2 pb-1" style="scrollbar-width:none">
+    <button type="button" class="puce actif" data-filtre="">Tout</button>
+    <button type="button" class="puce" data-filtre="favoris"><i class="fas fa-bookmark mr-1"></i>Favoris <span id="nbFav"></span></button>
+    {% for cat in fiches|map(attribute='categorie')|reject('equalto', '')|unique|sort %}
+    <button type="button" class="puce" data-filtre="cat:{{ cat }}">{{ cat }}</button>
+    {% endfor %}
+  </div>
+  {% if en_cours %}
+  <a href="{{ url_for('client.suivi', code=en_cours[0].code_suivi) }}" class="pointer-events-auto mx-3 mt-1 flex items-center gap-2 bg-purple-600/90 rounded-xl px-3 py-1.5 text-xs font-bold">
+    <i class="fas fa-location-crosshairs"></i> Suivre ma commande n°{{ en_cours[0].numero }} <i class="fas fa-chevron-right ml-auto"></i></a>
+  {% endif %}
+</div>
+
+<div id="fil">
+  {% for f in fiches %}
+  <section class="slide" data-id="{{ f.id }}" data-cat="{{ f.categorie }}">
+    <div class="medias">
+      {% if f.video %}
+      <div class="media"><video src="{{ f.video }}" playsinline loop muted preload="metadata" {% if f.photos %}poster="{{ f.photos[0] }}"{% endif %} aria-label="Vidéo de {{ f.nom }}"></video></div>
+      {% endif %}
+      {% for p in f.photos %}
+      <div class="media"><img src="{{ p }}" alt="" class="fond" loading="lazy" aria-hidden="true"><img src="{{ p }}" alt="{{ f.nom }} — photo {{ loop.index }}" loading="{{ 'eager' if loop.first and loop.index0 == 0 else 'lazy' }}"></div>
+      {% endfor %}
+      {% if not f.video and not f.photos %}
+      <div class="media flex items-center justify-center"><span class="text-7xl opacity-60">🛍️</span></div>
+      {% endif %}
+    </div>
+    {% set nb_medias = (1 if f.video else 0) + f.photos|length %}
+    {% if nb_medias > 1 %}<div class="points">{% for i in range(nb_medias) %}<span class="{{ 'actif' if loop.first }}"></span>{% endfor %}</div>{% endif %}
+    {% if f.video %}<span class="muet hidden"><i class="fas fa-volume-xmark mr-1"></i>Touchez pour le son</span>{% endif %}
+    <div class="absolute inset-0 ombre pointer-events-none"></div>
+
+    <!-- Actions à droite -->
+    <div class="absolute right-2.5 bottom-40 z-10 flex flex-col items-center gap-5">
+      <button type="button" class="act btn-aimer" aria-label="J’aime"><i class="fas fa-heart {{ 'text-rose-500' if f.aime }}"></i><span class="nb">{{ f.likes }}</span></button>
+      <button type="button" class="act btn-fav" aria-label="Ajouter aux favoris"><i class="fas fa-bookmark"></i><span>Favori</span></button>
+      <button type="button" class="act btn-partager" aria-label="Partager"><i class="fas fa-share"></i><span>Partager</span></button>
+      {% if whatsapp %}<a class="act" target="_blank" rel="noopener" aria-label="Demander sur WhatsApp"
+         href="https://wa.me/{{ whatsapp }}?text={{ ('Bonjour, je suis intéressé(e) par l’article n°' ~ f.numero ~ ' ' ~ f.nom)|urlencode }}"><i class="fab fa-whatsapp"></i><span>WhatsApp</span></a>{% endif %}
+    </div>
+
+    <!-- Infos en bas -->
+    <div class="absolute left-0 right-16 bottom-0 z-10 px-4 pb-[max(18px,env(safe-area-inset-bottom))] space-y-1.5">
+      <p class="font-bold leading-tight text-lg">{{ f.nom }} <span class="text-white/60 text-sm font-normal">n°{{ f.numero }}</span></p>
+      {% if f.description %}<p class="desc text-sm text-white/85 line-clamp-2 whitespace-pre-line cursor-pointer">{{ f.description }}</p>{% endif %}
+      {% if f.options %}<p class="text-xs text-white/75">{% for o, vals in f.options.items() %}{{ o }} : {{ vals|join(', ') }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+      <div class="flex items-center gap-3 pt-1">
+        <span class="text-2xl font-extrabold whitespace-nowrap">{{ '{:,.0f}'.format(f.prix).replace(',', ' ') }} F</span>
+        {% if f.epuise %}<span class="text-sm font-bold bg-white/20 rounded-lg px-3 py-2">Épuisé</span>
+        {% else %}<button type="button" class="btn-commander whitespace-nowrap bg-rose-600 active:bg-rose-700 rounded-xl px-4 py-2.5 font-extrabold"><i class="fas fa-cart-plus mr-1"></i> Commander</button>
+        {% if f.reste %}<span class="text-xs font-bold text-amber-300 whitespace-nowrap">Plus que {{ f.reste }} !</span>{% endif %}{% endif %}
+      </div>
+    </div>
+  </section>
+  {% endfor %}
+  <section class="slide flex items-center justify-center text-center px-8" id="videFavoris" style="display:none">
+    <div class="space-y-3"><p class="text-5xl">🔖</p><p class="font-bold">Aucun article ici pour le moment.</p>
+      <p class="text-sm text-white/70">Touchez <i class="fas fa-bookmark"></i> sur un article pour le garder dans vos favoris.</p>
+      <button type="button" class="puce actif" data-filtre="">Voir tous les articles</button></div>
+  </section>
+</div>
+
+<!-- Commander -->
+<dialog id="dlgCmd" class="w-full max-w-xl mx-auto mb-0 mt-auto rounded-t-3xl p-0 bg-white text-gray-900">
+  <div class="p-4 space-y-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+    <div class="flex items-center justify-between gap-2"><p class="font-bold" id="cmdNom"></p><button type="button" id="fermerCmd" class="text-gray-500" aria-label="Fermer"><i class="fas fa-xmark text-xl"></i></button></div>
+    <p class="text-xl font-extrabold" id="cmdPrix"></p>
+    <div id="cmdOptions" class="space-y-2"></div>
+    <div class="flex items-center gap-2">
+      <div class="flex items-center border border-gray-300 rounded-xl"><button type="button" id="qMoins" class="px-3 py-2 text-lg" aria-label="Moins">−</button><span id="qte" class="w-8 text-center font-bold">1</span><button type="button" id="qPlus" class="px-3 py-2 text-lg" aria-label="Plus">+</button></div>
+      <button type="button" id="ajouter" class="flex-1 bg-rose-600 text-white rounded-xl py-3 font-extrabold">Ajouter au panier</button>
+    </div>
+    <a href="{{ url_for('client.voir_panier') }}" id="voirPanier" class="hidden block text-center bg-gray-900 text-white rounded-xl py-3 font-bold">Voir mon panier et commander</a>
+  </div>
+</dialog>
+
+<!-- Infos boutique -->
+<dialog id="dlgMenu" class="w-full max-w-xl mx-auto mb-0 mt-auto rounded-t-3xl p-0 bg-white text-gray-900">
+  <div class="p-4 space-y-3 pb-[max(16px,env(safe-area-inset-bottom))] max-h-[80vh] overflow-y-auto">
+    <div class="flex items-center justify-between"><p class="font-bold text-lg">{{ boutique.nom_boutique }}</p><button type="button" id="fermerMenu" class="text-gray-500" aria-label="Fermer"><i class="fas fa-xmark text-xl"></i></button></div>
+    {% for p in promos_affichees %}
+    <p class="flex items-center gap-2 bg-purple-50 rounded-xl px-3 py-2 text-sm"><i class="fas fa-ticket text-purple-600"></i>
+      <span>Code <b class="font-mono">{{ p.code }}</b> : {{ p.libelle }} {{ p.conditions }}{% if p.date_fin %} · jusqu’au {{ p.date_fin.strftime('%d/%m') }}{% endif %}</span></p>
+    {% endfor %}
+    {% include 'client/_nouveautes.html' %}
+    {% if mes_commandes %}<a href="{{ url_for('client.mes_commandes', code=boutique.lien_public) }}" class="flex items-center gap-3 border border-gray-200 rounded-xl px-4 py-3 font-semibold"><i class="fas fa-box-open text-purple-600"></i> Mes commandes <i class="fas fa-chevron-right ml-auto text-gray-400"></i></a>{% endif %}
+    <a href="{{ url_for('client.catalogue', code=boutique.lien_public, vue='liste') }}" class="flex items-center gap-3 border border-gray-200 rounded-xl px-4 py-3 font-semibold"><i class="fas fa-table-cells-large text-purple-600"></i> Voir tous les articles en liste <i class="fas fa-chevron-right ml-auto text-gray-400"></i></a>
+    {% if whatsapp %}<a href="https://wa.me/{{ whatsapp }}" target="_blank" rel="noopener" class="flex items-center gap-3 border border-gray-200 rounded-xl px-4 py-3 font-semibold"><i class="fab fa-whatsapp text-green-600"></i> Écrire à la boutique <i class="fas fa-chevron-right ml-auto text-gray-400"></i></a>{% endif %}
+    {% if boutique.adresse %}<p class="text-sm text-gray-600"><i class="fas fa-location-dot mr-1"></i> {{ boutique.adresse }}</p>{% endif %}
+  </div>
+</dialog>
+<div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-28 z-50 hidden bg-white text-gray-900 rounded-xl px-4 py-2.5 font-semibold shadow-xl text-sm"></div>
+
+<script>
+(function () {
+  const FICHES = {{ fiches|tojson }};
+  const parId = Object.fromEntries(FICHES.map((a) => [a.id, a]));
+  const CODE = {{ boutique.lien_public|tojson }};
+  const LIEN = {{ url_for('client.catalogue', code=boutique.lien_public, _external=True)|tojson }};
+  const NOM_BOUTIQUE = {{ boutique.nom_boutique|tojson }};
+  const JETON = document.querySelector('meta[name=csrf-token]').content;
+  const $ = (id) => document.getElementById(id);
+  const prix = (n) => Math.round(n).toLocaleString('fr-FR').replace(/\s/g, ' ') + ' F';
+  const post = (url, corps, json) => fetch(url, { method: 'POST', credentials: 'same-origin',
+    headers: Object.assign({ 'X-CSRFToken': JETON, 'Accept': 'application/json' }, json ? { 'Content-Type': 'application/json' } : {}),
+    body: json ? JSON.stringify(corps) : corps });
+  function toast(t) { const e = $('toast'); e.textContent = t; e.classList.remove('hidden'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.add('hidden'), 2200); }
+  const slides = [...document.querySelectorAll('.slide[data-id]')];
+
+  // ---------- Favoris (gardés sur ce téléphone) ----------
+  const CLE_FAV = 'favoris_' + CODE;
+  let favoris = [];
+  try { favoris = JSON.parse(localStorage.getItem(CLE_FAV) || '[]'); } catch (x) {}
+  favoris = favoris.filter((id) => parId[id]);
+  function majFavoris() {
+    try { localStorage.setItem(CLE_FAV, JSON.stringify(favoris)); } catch (x) {}
+    slides.forEach((s) => s.querySelector('.btn-fav i').classList.toggle('text-amber-400', favoris.includes(+s.dataset.id)));
+    $('nbFav').textContent = favoris.length ? '(' + favoris.length + ')' : '';
+  }
+  majFavoris();
+
+  // ---------- Filtres : tout, favoris, catégories ----------
+  let filtre = '';
+  function filtrer(f) {
+    filtre = f;
+    document.querySelectorAll('#puces .puce').forEach((b) => b.classList.toggle('actif', b.dataset.filtre === f));
+    let n = 0;
+    slides.forEach((s) => {
+      const ok = !f || (f === 'favoris' ? favoris.includes(+s.dataset.id) : s.dataset.cat === f.slice(4));
+      s.classList.toggle('cache', !ok); if (ok) n++;
+    });
+    $('videFavoris').style.display = n ? 'none' : '';
+    $('fil').scrollTo({ top: 0 });
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-filtre]'); if (b) filtrer(b.dataset.filtre); });
+
+  // ---------- Lecture auto de la vidéo visible ----------
+  let son = false;
+  const obs = new IntersectionObserver((entrees) => entrees.forEach((e) => {
+    const v = e.target.querySelector('video'); if (!v) return;
+    if (e.isIntersecting) { v.muted = !son; v.play().catch(() => {}); const m = e.target.querySelector('.muet'); if (m) m.classList.toggle('hidden', son); }
+    else v.pause();
+  }), { threshold: 0.6 });
+  slides.forEach((s) => obs.observe(s));
+
+  let dernierToucher = 0;
+  slides.forEach((s) => {
+    const id = +s.dataset.id, medias = s.querySelector('.medias'), points = s.querySelectorAll('.points span');
+    // Points des photos (glisser à gauche / à droite)
+    medias.addEventListener('scroll', () => {
+      const i = Math.round(medias.scrollLeft / medias.clientWidth);
+      points.forEach((p, j) => p.classList.toggle('actif', i === j));
+      const v = s.querySelector('video'); if (v) { i === 0 ? v.play().catch(() => {}) : v.pause(); }
+    }, { passive: true });
+    // Toucher : son / pause de la vidéo ; double toucher : j'aime
+    medias.addEventListener('click', (e) => {
+      const maintenant = Date.now();
+      if (maintenant - dernierToucher < 300) { aimer(s, true, e); dernierToucher = 0; return; }
+      dernierToucher = maintenant;
+      setTimeout(() => {
+        if (dernierToucher !== maintenant) return;
+        const v = e.target.closest('.media') && e.target.closest('.media').querySelector('video'); if (!v) return;
+        if (!son) { son = true; v.muted = false; v.play().catch(() => {}); s.querySelector('.muet').classList.add('hidden'); }
+        else v.paused ? v.play() : v.pause();
+      }, 300);
+    });
+    s.querySelector('.btn-aimer').addEventListener('click', () => aimer(s, false));
+    s.querySelector('.btn-fav').addEventListener('click', () => {
+      const dedans = favoris.includes(id);
+      favoris = dedans ? favoris.filter((x) => x !== id) : favoris.concat(id);
+      majFavoris(); toast(dedans ? 'Retiré des favoris' : '🔖 Ajouté à vos favoris');
+    });
+    s.querySelector('.btn-partager').addEventListener('click', async () => {
+      const a = parId[id], texte = NOM_BOUTIQUE + ' : ' + a.nom + ' à ' + prix(a.prix), lien = LIEN + '?a=' + id;
+      try { if (navigator.share) { await navigator.share({ title: texte, text: texte, url: lien }); return; } } catch (x) { return; }
+      window.open('https://wa.me/?text=' + encodeURIComponent(texte + ' ' + lien), '_blank');
+    });
+    const d = s.querySelector('.desc'); if (d) d.addEventListener('click', () => d.classList.toggle('line-clamp-2'));
+    const cmd = s.querySelector('.btn-commander'); if (cmd) cmd.addEventListener('click', () => ouvrirCmd(id));
+  });
+
+  async function aimer(s, seulementAimer, e) {
+    const id = +s.dataset.id, ic = s.querySelector('.btn-aimer i');
+    if (e) { const c = document.createElement('span'); c.className = 'coeur-vol'; c.textContent = '❤️';
+      c.style.left = (e.clientX - 45) + 'px'; c.style.top = (e.clientY - 60) + 'px'; s.appendChild(c); setTimeout(() => c.remove(), 900); }
+    if (seulementAimer && ic.classList.contains('text-rose-500')) return;
+    const r = await post('/c/' + CODE + '/aimer/' + id, {}, true); if (!r.ok) return;
+    const d = await r.json();
+    ic.classList.toggle('text-rose-500', d.aime);
+    s.querySelector('.btn-aimer .nb').textContent = d.likes;
+  }
+
+  // ---------- Commander (taille, couleur… puis panier) ----------
+  let cmdId = null, qte = 1;
+  function prixChoisi(a) {
+    const v = a.variantes; if (!v) return a.prix;
+    const choix = {}; for (const s of document.querySelectorAll('#cmdOptions select')) { if (!s.value) return a.prix; choix[s.dataset.option] = s.value; }
+    const cle = Object.keys(choix).sort().map((o) => o + '=' + choix[o]).join('|');
+    const e = (v.v || {})[cle];
+    return e && e.p != null ? e.p : a.prix;
+  }
+  function ouvrirCmd(id) {
+    const a = parId[id]; cmdId = id; qte = 1; $('qte').textContent = 1;
+    $('cmdNom').textContent = a.nom + ' · n°' + a.numero; $('cmdPrix').textContent = prix(a.prix);
+    const o = $('cmdOptions'); o.innerHTML = '';
+    Object.entries(a.options || {}).forEach(([nom, valeurs]) => {
+      const l = document.createElement('label'); l.className = 'block text-xs font-semibold text-gray-700'; l.textContent = nom;
+      const s = document.createElement('select'); s.dataset.option = nom; s.className = 'mt-0.5 block w-full border border-gray-300 rounded-lg px-2 py-2.5 text-sm bg-white';
+      s.innerHTML = '<option value="">Choisir…</option>';
+      (Array.isArray(valeurs) ? valeurs : []).forEach((v) => { const op = document.createElement('option'); op.value = v; op.textContent = v; s.appendChild(op); });
+      s.addEventListener('change', () => { $('cmdPrix').textContent = prix(prixChoisi(a)); });
+      l.appendChild(s); o.appendChild(l);
+    });
+    $('voirPanier').classList.add('hidden');
+    $('dlgCmd').showModal();
+  }
+  $('fermerCmd').addEventListener('click', () => $('dlgCmd').close());
+  $('qMoins').addEventListener('click', () => { qte = Math.max(1, qte - 1); $('qte').textContent = qte; });
+  $('qPlus').addEventListener('click', () => { qte = Math.min(99, qte + 1); $('qte').textContent = qte; });
+  $('ajouter').addEventListener('click', async () => {
+    const fd = new FormData(); fd.append('article_id', cmdId); fd.append('quantite', qte);
+    for (const s of document.querySelectorAll('#cmdOptions select')) { if (!s.value) { toast('Choisissez : ' + s.dataset.option); return; } fd.append('option_' + s.dataset.option, s.value); }
+    const r = await post('{{ url_for('client.ajouter_panier') }}', fd, false); const d = await r.json().catch(() => ({}));
+    if (r.ok && d.success) {
+      toast('✓ Ajouté au panier'); $('voirPanier').classList.remove('hidden');
+      const n = d.panier_count != null ? d.panier_count : null;
+      if (n != null) { $('nbPanier').textContent = n; $('nbPanier').classList.toggle('hidden', !n); }
+    } else toast(d.message || 'Impossible d’ajouter');
+  });
+
+  // ---------- Infos boutique ----------
+  $('btnMenu').addEventListener('click', () => $('dlgMenu').showModal());
+  $('fermerMenu').addEventListener('click', () => $('dlgMenu').close());
+  document.querySelectorAll('dialog').forEach((dl) => dl.addEventListener('click', (e) => { if (e.target === dl) dl.close(); }));
+
+  // Revenir en arrière après une commande : remettre le panier à jour
+  window.addEventListener('pageshow', (e) => { if (!e.persisted) return;
+    fetch('{{ url_for('client.api_panier') }}', { credentials: 'same-origin' }).then((r) => r.json()).then((d) => {
+      $('nbPanier').textContent = d.panier_count; $('nbPanier').classList.toggle('hidden', !d.panier_count); }).catch(() => {}); });
+
+  // Lien partagé d'un article : on commence par lui
+  const depart = {{ (depart or 0)|tojson }};
+  if (depart && parId[depart]) { const s = document.querySelector('.slide[data-id="' + depart + '"]'); if (s) $('fil').scrollTo({ top: s.offsetTop }); }
+})();
+</script>
+</body>
+</html>

@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from urllib.parse import quote
 
 from flask import (Blueprint, Response, abort, after_this_request, flash, jsonify, redirect,
-                   render_template, request, session, url_for)
+                   current_app, render_template, request, session, url_for)
 
 import caisse
 import messages_whatsapp as msg
@@ -124,6 +124,16 @@ def catalogue(code):
 
     mes_commandes = commandes_du_telephone(boutique)
     en_cours = [c for c in mes_commandes if c.statut in ('nouvelle', 'confirmee', 'en_livraison', 'echec')]
+
+    # Vue « fil » (photos et vidéos plein écran, comme TikTok) par défaut ; le client peut passer en liste
+    vue = request.args.get('vue')
+    if vue in ('fil', 'liste'):
+        session['vue_catalogue'] = vue
+    if session.get('vue_catalogue', current_app.config.get('CATALOGUE_VUE', 'fil')) == 'fil' and articles:
+        return render_template('client/fil.html', boutique=boutique, fiches=_fiches_fil(boutique, articles),
+                               en_cours=en_cours, mes_commandes=mes_commandes, promos_affichees=promos_affichees,
+                               depart=request.args.get('a', type=int), cle_push=notifications.cles_vapid()[0],
+                               whatsapp=msg.numero_wa(boutique.whatsapp) if boutique.whatsapp else None)
     return render_template('client/catalogue.html',
                            mes_commandes=mes_commandes, en_cours=en_cours,
                            promos_affichees=promos_affichees,
@@ -132,6 +142,52 @@ def catalogue(code):
                            cle_push=notifications.cles_vapid()[0],
                            client=client_connu(),
                            panier=session.get('panier', {}))
+
+def _cle_visiteur():
+    """Identifiant anonyme du téléphone (le même que pour les lives et les vidéos LivraLive)."""
+    if not session.get('lv_cle'):
+        import secrets
+        session['lv_cle'] = secrets.token_hex(8)
+    return session['lv_cle']
+
+
+def _fiches_fil(boutique, articles):
+    """Ce que le fil montre de chaque article : photos ou vidéo, prix, choix, j'aime."""
+    from models import VideoLike
+    ids = [a.id for a in articles]
+    nb = dict(db.session.query(VideoLike.article_id, db.func.count(VideoLike.id))
+              .filter(VideoLike.article_id.in_(ids)).group_by(VideoLike.article_id).all()) if ids else {}
+    cle = session.get('lv_cle')
+    aimes = {r[0] for r in db.session.query(VideoLike.article_id).filter(VideoLike.article_id.in_(ids), VideoLike.cle == cle)} if cle and ids else set()
+    fiches = []
+    for a in articles:
+        epuise = a.disponible is not None and a.disponible <= 0 and not a.suit_variantes
+        fiches.append({'id': a.id, 'numero': a.numero, 'nom': a.nom, 'prix': a.prix,
+                       'description': (a.description or '')[:600], 'categorie': (a.categorie or '').strip(),
+                       'photos': [p for p in (a.photos_urls or []) if p], 'video': a.video_url,
+                       'options': a.options or {}, 'variantes': a.donnees_client, 'epuise': epuise,
+                       'reste': a.disponible if a.disponible is not None and 0 < a.disponible <= 3 else None,
+                       'likes': nb.get(a.id, 0), 'aime': a.id in aimes})
+    return fiches
+
+
+@client_bp.route('/c/<code>/aimer/<int:article_id>', methods=['POST'])
+def aimer_article(code, article_id):
+    """J'aime (cœur) sur un article du fil : un par téléphone, on peut l'enlever."""
+    from models import VideoLike
+    boutique = _boutique_du_lien(code)
+    a = db.session.get(Article, article_id)
+    if not a or a.boutique_id != boutique.id or a.archive or not a.en_ligne:
+        abort(404)
+    cle = _cle_visiteur()
+    like = VideoLike.query.filter_by(article_id=a.id, cle=cle).first()
+    if like:
+        db.session.delete(like)
+    else:
+        db.session.add(VideoLike(article_id=a.id, cle=cle))
+    db.session.commit()
+    return jsonify(aime=not like, likes=VideoLike.query.filter_by(article_id=a.id).count())
+
 
 def _boutique_du_lien(code):
     boutique = Boutique.query.filter_by(lien_public=code).first()
