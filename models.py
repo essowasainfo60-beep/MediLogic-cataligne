@@ -613,6 +613,7 @@ class Video(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     boutique_id = db.Column(db.Integer, db.ForeignKey('boutiques.id'), nullable=False, index=True)
     article_id = db.Column(db.Integer, db.ForeignKey('articles.id', ondelete='SET NULL'), nullable=True, index=True)
+    publication_id = db.Column(db.Integer, nullable=True, index=True)   # vidéo d'une publication LivraLive
     donnees = db.Column(db.LargeBinary, nullable=False)
     mime = db.Column(db.String(50), nullable=False, default='video/mp4')
     taille = db.Column(db.Integer, nullable=False, default=0)
@@ -1140,6 +1141,60 @@ class VideoLike(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     article_id = db.Column(db.Integer, db.ForeignKey('articles.id', ondelete='CASCADE'), nullable=False, index=True)
     cle = db.Column(db.String(32), nullable=False)
+    date = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class Publication(db.Model):
+    """Publication libre d'une boutique dans le fil LivraLive (vidéo ou photos : article, coulisses, comédie…)."""
+    __tablename__ = 'publications'
+
+    id = db.Column(db.Integer, primary_key=True)
+    boutique_id = db.Column(db.Integer, db.ForeignKey('boutiques.id', ondelete='CASCADE'), nullable=False, index=True)
+    legende = db.Column(db.String(500), nullable=True)
+    video_url = db.Column(db.String(50), nullable=True)
+    photos_urls = db.Column(db.JSON, nullable=True)
+    article_id = db.Column(db.Integer, db.ForeignKey('articles.id', ondelete='SET NULL'), nullable=True)  # article à commander
+    masque = db.Column(db.Boolean, nullable=False, default=False)      # caché par la modération
+    partages = db.Column(db.Integer, nullable=False, default=0)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, index=True)
+
+    boutique = db.relationship('Boutique')
+    article = db.relationship('Article')
+
+
+class PublicationLike(db.Model):
+    __tablename__ = 'publications_likes'
+    __table_args__ = (db.UniqueConstraint('publication_id', 'cle', name='uq_publication_like'),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    publication_id = db.Column(db.Integer, db.ForeignKey('publications.id', ondelete='CASCADE'), nullable=False, index=True)
+    cle = db.Column(db.String(32), nullable=False)
+    date = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class PublicationCommentaire(db.Model):
+    __tablename__ = 'publications_commentaires'
+
+    id = db.Column(db.Integer, primary_key=True)
+    publication_id = db.Column(db.Integer, db.ForeignKey('publications.id', ondelete='CASCADE'), nullable=False, index=True)
+    boutique_id = db.Column(db.Integer, db.ForeignKey('boutiques.id', ondelete='CASCADE'), nullable=False, index=True)
+    cle = db.Column(db.String(32), nullable=True)
+    nom = db.Column(db.String(40), nullable=False)
+    texte = db.Column(db.String(300), nullable=False)
+    de_boutique = db.Column(db.Boolean, nullable=False, default=False)
+    masque = db.Column(db.Boolean, nullable=False, default=False)
+    date = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class Favori(db.Model):
+    """Favori (signet) d'un téléphone sur une vidéo d'article (type 'a') ou une publication (type 'p')."""
+    __tablename__ = 'favoris'
+    __table_args__ = (db.UniqueConstraint('type', 'cible_id', 'cle', name='uq_favori'),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    type = db.Column(db.String(1), nullable=False)
+    cible_id = db.Column(db.Integer, nullable=False, index=True)
+    cle = db.Column(db.String(32), nullable=False, index=True)
     date = db.Column(db.DateTime, default=datetime.utcnow)
 
 

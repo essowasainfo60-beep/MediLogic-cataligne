@@ -16,7 +16,8 @@
     {% for a in arts %}
     <div class="bg-white border border-gray-200 rounded-2xl p-4 space-y-2">
         <div class="flex items-start gap-3">
-            <video src="{{ a.video_url }}" muted playsinline preload="metadata" class="h-28 w-20 rounded-xl object-cover bg-black flex-shrink-0"></video>
+            {% if a.video_url %}<video src="{{ a.video_url }}" muted playsinline preload="metadata" class="h-28 w-20 rounded-xl object-cover bg-black flex-shrink-0"></video>
+            {% elif a.photos_urls %}<img src="{{ a.photos_urls[0] }}" alt="" class="h-28 w-20 rounded-xl object-cover bg-gray-100 flex-shrink-0">{% endif %}
             <div class="min-w-0 flex-1">
                 <p class="font-bold text-gray-900">n°{{ a.numero }} · {{ a.nom }}</p>
                 <p class="text-sm text-gray-600">{{ '{:,.0f}'.format(a.prix).replace(',', ' ') }} F · {{ 'en ligne' if a.en_ligne else 'caché (n’apparaît pas dans le fil)' }}</p>

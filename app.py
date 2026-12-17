@@ -257,6 +257,8 @@ def mettre_a_jour_schema():
         conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_commandes_code_suivi ON commandes (code_suivi)"))
         for (commande_id,) in conn.execute(text("SELECT id FROM commandes WHERE code_suivi IS NULL")).fetchall():
             conn.execute(text("UPDATE commandes SET code_suivi = :c WHERE id = :i"), {'c': nouveau_code_lien(), 'i': commande_id})
+        if 'publication_id' not in {c['name'] for c in inspecteur.get_columns('videos')}:
+            conn.execute(text("ALTER TABLE videos ADD COLUMN publication_id INTEGER"))
         colonnes_boutiques = {c['name'] for c in inspecteur.get_columns('boutiques')}
         for nom, definition in [('description', 'TEXT'), ('adresse', 'VARCHAR(255)'),
                                 ('mode_frais', "VARCHAR(20) NOT NULL DEFAULT 'livreur_garde'"),

@@ -133,6 +133,7 @@ def catalogue(code):
         return render_template('client/fil.html', boutique=boutique, fiches=_fiches_fil(boutique, articles),
                                en_cours=en_cours, mes_commandes=mes_commandes, promos_affichees=promos_affichees,
                                depart=request.args.get('a', type=int), cle_push=notifications.cles_vapid()[0],
+                               commentaires='live' in modules_boutique.actifs(boutique),
                                whatsapp=msg.numero_wa(boutique.whatsapp) if boutique.whatsapp else None)
     return render_template('client/catalogue.html',
                            mes_commandes=mes_commandes, en_cours=en_cours,

@@ -87,6 +87,7 @@
     <!-- Actions à droite -->
     <div class="absolute right-2.5 bottom-40 z-10 flex flex-col items-center gap-5">
       <button type="button" class="act btn-aimer" aria-label="J’aime"><i class="fas fa-heart {{ 'text-rose-500' if f.aime }}"></i><span class="nb">{{ f.likes }}</span></button>
+      {% if commentaires %}<button type="button" class="act btn-com" aria-label="Commentaires"><i class="fas fa-comment-dots"></i><span>Avis</span></button>{% endif %}
       <button type="button" class="act btn-fav" aria-label="Ajouter aux favoris"><i class="fas fa-bookmark"></i><span>Favori</span></button>
       <button type="button" class="act btn-partager" aria-label="Partager"><i class="fas fa-share"></i><span>Partager</span></button>
       {% if whatsapp %}<a class="act" target="_blank" rel="noopener" aria-label="Demander sur WhatsApp"
@@ -143,6 +144,18 @@
     {% if boutique.adresse %}<p class="text-sm text-gray-600"><i class="fas fa-location-dot mr-1"></i> {{ boutique.adresse }}</p>{% endif %}
   </div>
 </dialog>
+{% if commentaires %}
+<dialog id="dlgCom" class="w-full max-w-xl mx-auto mb-0 mt-auto rounded-t-3xl p-0 bg-white text-gray-900">
+  <div class="p-4 space-y-3 h-[65vh] flex flex-col pb-[max(16px,env(safe-area-inset-bottom))]">
+    <div class="flex items-center justify-between"><p class="font-bold"><span id="nbComTitre"></span> commentaires</p><button type="button" id="fermerCom" class="text-gray-500" aria-label="Fermer"><i class="fas fa-xmark text-xl"></i></button></div>
+    <div id="listeCom" class="flex-1 overflow-y-auto space-y-3 text-sm"></div>
+    <form id="formCom" class="flex gap-2">
+      <input id="texteCom" maxlength="300" placeholder="Ajouter un commentaire…" class="flex-1 bg-gray-100 rounded-full px-4 py-2.5 text-sm">
+      <button class="bg-rose-600 text-white rounded-full w-11 h-11" aria-label="Envoyer"><i class="fas fa-paper-plane"></i></button>
+    </form>
+  </div>
+</dialog>
+{% endif %}
 <div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-28 z-50 hidden bg-white text-gray-900 rounded-xl px-4 py-2.5 font-semibold shadow-xl text-sm"></div>
 
 <script>
@@ -231,6 +244,7 @@
     });
     const d = s.querySelector('.desc'); if (d) d.addEventListener('click', () => d.classList.toggle('line-clamp-2'));
     const cmd = s.querySelector('.btn-commander'); if (cmd) cmd.addEventListener('click', () => ouvrirCmd(id));
+    const com = s.querySelector('.btn-com'); if (com) com.addEventListener('click', () => ouvrirCom(id));
   });
 
   async function aimer(s, seulementAimer, e) {
@@ -281,6 +295,29 @@
       if (n != null) { $('nbPanier').textContent = n; $('nbPanier').classList.toggle('hidden', !n); }
     } else toast(d.message || 'Impossible d’ajouter');
   });
+
+  // ---------- Commentaires (boutiques avec LivraLive) ----------
+  let comId = null;
+  async function chargerCom() {
+    const r = await fetch('/live/f/a/' + comId + '/commentaires', { credentials: 'same-origin' }); if (!r.ok) return; const d = await r.json();
+    const l = $('listeCom'); l.innerHTML = ''; $('nbComTitre').textContent = d.commentaires.length;
+    if (!d.commentaires.length) l.innerHTML = '<p class="text-gray-500 text-center pt-8">Soyez le premier à donner votre avis.</p>';
+    d.commentaires.forEach((c) => { const p = document.createElement('div');
+      p.innerHTML = '<p class="text-xs text-gray-500 font-semibold"></p><p></p>';
+      p.children[0].textContent = c.nom + (c.boutique ? ' · Boutique' : '') + ' · ' + c.date; p.children[1].textContent = c.texte; l.appendChild(p); });
+    l.scrollTop = l.scrollHeight;
+  }
+  function ouvrirCom(id) { comId = id; $('dlgCom').showModal(); chargerCom(); }
+  if ($('dlgCom')) {
+    $('fermerCom').addEventListener('click', () => $('dlgCom').close());
+    $('formCom').addEventListener('submit', async (e) => {
+      e.preventDefault(); const t = $('texteCom').value.trim(); if (!t) return;
+      let nom = ''; try { nom = localStorage.getItem('lv_nom') || ''; } catch (x) {}
+      if (!nom) { nom = (prompt('Votre prénom (affiché avec vos commentaires) :') || '').trim().slice(0, 40) || 'Client'; try { localStorage.setItem('lv_nom', nom); } catch (x) {} }
+      const r = await post('/live/f/a/' + comId + '/commentaires', { texte: t, nom: nom }, true);
+      if (r.ok) { $('texteCom').value = ''; chargerCom(); } else { const d = await r.json().catch(() => ({})); toast(d.message || 'Non envoyé'); }
+    });
+  }
 
   // ---------- Infos boutique ----------
   $('btnMenu').addEventListener('click', () => $('dlgMenu').showModal());

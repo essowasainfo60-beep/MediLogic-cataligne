@@ -52,30 +52,7 @@ def _fiche(a, cle, reserves):
     return f
 
 
-@live_bp.route('/videos')
-def videos():
-    """Le fil « Pour toi » : d'abord les boutiques suivies, puis les vidéos les plus récentes."""
-    cle = _cle_spectateur()
-    suivies = {b.id for b in lives_social.boutiques_suivies(cle)}
-    candidats = (Article.query.filter(Article.video_url.isnot(None), Article.archive.is_(False), Article.en_ligne.is_(True))
-                 .order_by(Article.created_at.desc()).limit(300).all())
-    visibles = [a for a in candidats if _visible(a)]
-    visibles.sort(key=lambda a: a.boutique_id not in suivies)            # tri stable : suivies d'abord, puis récentes
-    depart = request.args.get('depart', type=int)
-    if depart:
-        visibles.sort(key=lambda a: a.id != depart)
-    if request.args.get('boutique', type=int):
-        visibles = [a for a in visibles if a.boutique_id == request.args.get('boutique', type=int)]
-    visibles = visibles[:80]
-    reserves_par_boutique = {}
-    fiches = []
-    for a in visibles:
-        if a.boutique_id not in reserves_par_boutique:
-            reserves_par_boutique[a.boutique_id] = stock.reserves(a.boutique_id)
-        fiches.append(_fiche(a, cle, reserves_par_boutique[a.boutique_id]))
-    import notifications
-    return render_template('live/videos.html', fiches=fiches, nom_appli=lives.NOM_APPLI, motifs=moderation.MOTIFS,
-                           cle_push=notifications.cles_vapid()[0])
+# Le fil /live/videos est dans publications.py (vidéos d'articles + publications des boutiques).
 
 
 @live_bp.route('/video/<int:article_id>/aimer', methods=['POST'])
@@ -140,7 +117,9 @@ def video_signaler(article_id):
 @login_required
 def mes_videos():
     b = boutique_connectee()
-    arts = (Article.query.filter(Article.boutique_id == b.id, Article.archive.is_(False), Article.video_url.isnot(None))
+    commentes = [r[0] for r in db.session.query(VideoCommentaire.article_id).filter(VideoCommentaire.boutique_id == b.id).distinct()]
+    arts = (Article.query.filter(Article.boutique_id == b.id, Article.archive.is_(False),
+                                 db.or_(Article.video_url.isnot(None), Article.id.in_(commentes or [0])))
             .order_by(Article.created_at.desc()).all())
     stats = {a.id: {'likes': VideoLike.query.filter_by(article_id=a.id).count(),
                     'commentaires': VideoCommentaire.query.filter_by(article_id=a.id).order_by(VideoCommentaire.id.desc()).limit(30).all()}

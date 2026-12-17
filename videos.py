@@ -68,7 +68,7 @@ def enregistrer(fichier, boutique_id, duree=None):
 
 def _nettoyer(boutique_id):
     """Vidéos envoyées mais jamais rattachées à un article (formulaire abandonné) depuis plus d'un jour."""
-    Video.query.filter(Video.boutique_id == boutique_id, Video.article_id.is_(None),
+    Video.query.filter(Video.boutique_id == boutique_id, Video.article_id.is_(None), Video.publication_id.is_(None),
                        Video.created_at < datetime.utcnow() - timedelta(days=1)).delete(synchronize_session=False)
 
 

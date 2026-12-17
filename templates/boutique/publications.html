@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+
+{% block title %}Mes publications - {{ nom_appli }}{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto px-4 space-y-4 pb-24">
+    <a href="{{ url_for('boutique.lives_liste') }}" class="inline-flex items-center gap-1 text-sm font-semibold text-gray-700"><i class="fas fa-arrow-left"></i> Lives</a>
+    <div>
+        <h1 class="text-2xl font-extrabold text-gray-900"><i class="fas fa-photo-film text-rose-600 mr-1"></i> Mes publications</h1>
+        <p class="text-sm text-gray-600">Publiez des vidéos ou des photos dans le fil {{ nom_appli }}, comme sur TikTok : nouveaux articles, coulisses,
+            comédies, conseils… Vos abonnés sont prévenus. Liez un article pour que les clients puissent le commander directement.</p>
+    </div>
+
+    <!-- Nouvelle publication -->
+    <form method="POST" action="{{ url_for('boutique.publier') }}" enctype="multipart/form-data" class="bg-white border border-gray-200 rounded-2xl p-4 space-y-3 shadow-sm">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <p class="font-bold text-gray-900"><i class="fas fa-plus-circle text-rose-600 mr-1"></i> Nouvelle publication</p>
+        <div class="grid grid-cols-2 gap-2" role="tablist">
+            <button type="button" data-onglet="video" class="onglet rounded-xl py-2.5 font-semibold bg-rose-600 text-white"><i class="fas fa-video mr-1"></i> Vidéo</button>
+            <button type="button" data-onglet="photos" class="onglet rounded-xl py-2.5 font-semibold bg-gray-100 text-gray-800"><i class="fas fa-images mr-1"></i> Photos</button>
+        </div>
+        <div id="partVideo">{% include 'boutique/_video.html' %}</div>
+        <div id="partPhotos" class="hidden border-2 border-dashed border-purple-200 rounded-xl p-3">
+            <label for="photosPub" class="block text-gray-700 text-sm font-bold mb-1">🖼️ Photos ({{ photos_max }} au plus)</label>
+            <p class="text-xs text-gray-500 mb-2">Les clients les font défiler en glissant le doigt.</p>
+            <input type="file" id="photosPub" name="photos" accept="image/*" multiple class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+            <div id="apercuPhotos" class="grid grid-cols-4 gap-2 mt-2"></div>
+        </div>
+        <div>
+            <label for="legende" class="block text-gray-700 text-sm font-bold mb-1">Texte (facultatif)</label>
+            <textarea id="legende" name="legende" maxlength="500" rows="3" placeholder="Ex. : Arrivage du jour 😍 · Quand le client dit « c’est cher » 🤣"
+                      class="w-full px-3 py-2 border border-gray-300 rounded-lg"></textarea>
+        </div>
+        <div>
+            <label for="article_id" class="block text-gray-700 text-sm font-bold mb-1">Article à commander (facultatif)</label>
+            <select id="article_id" name="article_id" class="w-full px-3 py-2.5 border border-gray-300 rounded-lg bg-white">
+                <option value="">Aucun (comédie, coulisses…)</option>
+                {% for a in arts %}<option value="{{ a.id }}">n°{{ a.numero }} · {{ a.nom }} — {{ '{:,.0f}'.format(a.prix).replace(',', ' ') }} F</option>{% endfor %}
+            </select>
+        </div>
+        <p class="text-xs text-gray-500">En publiant, vous respectez les <a href="{{ url_for('live.regles_publiques') }}" target="_blank" class="underline">règles de la communauté</a>. Une publication signalée peut être retirée.</p>
+        <button type="submit" class="w-full bg-rose-600 text-white rounded-xl py-3 font-extrabold"><i class="fas fa-paper-plane mr-1"></i> Publier</button>
+    </form>
+
+    <div class="flex items-center justify-between">
+        <h2 class="font-bold text-gray-900">Déjà publié ({{ pubs|length }})</h2>
+        <a href="{{ url_for('live.videos', boutique=current_user.id) }}" target="_blank" rel="noopener" class="text-sm font-semibold text-purple-700">Voir mon fil ›</a>
+    </div>
+    {% for p in pubs %}
+    <div class="bg-white border border-gray-200 rounded-2xl p-4 space-y-2">
+        <div class="flex items-start gap-3">
+            {% if p.video_url %}<video src="{{ p.video_url }}" muted playsinline preload="metadata" class="h-28 w-20 rounded-xl object-cover bg-black flex-shrink-0"></video>
+            {% elif p.photos_urls %}<img src="{{ p.photos_urls[0] }}" alt="" class="h-28 w-20 rounded-xl object-cover bg-gray-100 flex-shrink-0">{% endif %}
+            <div class="min-w-0 flex-1">
+                <p class="text-xs text-gray-500">{{ p.created_at.strftime('%d/%m/%Y à %H:%M') }}{% if p.photos_urls %} · {{ p.photos_urls|length }} photo(s){% endif %}{% if p.masque %} · <b class="text-red-700">retirée par la modération</b>{% endif %}</p>
+                <p class="text-sm text-gray-900 whitespace-pre-line line-clamp-3">{{ p.legende or '—' }}</p>
+                {% if p.article %}<p class="text-xs text-purple-700 font-semibold mt-0.5">🛍️ n°{{ p.article.numero }} · {{ p.article.nom }}</p>{% endif %}
+                <p class="text-sm mt-1">❤ {{ stats[p.id].likes }} · 💬 {{ stats[p.id].commentaires|length }} · 🔖 {{ stats[p.id].favoris }} · ↗ {{ p.partages }}</p>
+                <div class="flex gap-3 mt-1 text-sm">
+                    <a href="{{ url_for('live.videos', depart='p' ~ p.id) }}" target="_blank" rel="noopener" class="font-semibold text-purple-700">Voir dans le fil</a>
+                    <form method="POST" action="{{ url_for('boutique.publication_supprimer', pub_id=p.id) }}" onsubmit="return confirm('Supprimer cette publication ? Elle disparaîtra du fil.')">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button class="font-semibold text-red-700">Supprimer</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        {% if stats[p.id].commentaires %}
+        <details><summary class="text-sm font-semibold text-gray-800 cursor-pointer">Commentaires</summary>
+            {% for c in stats[p.id].commentaires %}
+            <div class="flex items-center gap-2 py-1 border-t border-gray-100 text-sm {{ 'opacity-50' if c.masque }}" data-com="{{ c.id }}">
+                <span class="flex-1 min-w-0"><b>{{ c.nom }}</b> : {{ c.texte }}</span>
+                <button type="button" class="masq text-xs font-semibold text-gray-700" data-url="{{ url_for('boutique.publication_commentaire_masquer', commentaire_id=c.id) }}">{{ 'Afficher' if c.masque else 'Masquer' }}</button>
+            </div>
+            {% endfor %}
+        </details>
+        {% endif %}
+    </div>
+    {% else %}
+    <p class="text-sm text-gray-600 bg-white border border-gray-200 rounded-2xl p-4">Rien de publié pour l’instant. Les vidéos de vos articles apparaissent aussi dans le fil (<a href="{{ url_for('boutique.mes_videos') }}" class="underline">Mes vidéos d’articles</a>).</p>
+    {% endfor %}
+</div>
+<script>
+(function () {
+    const jeton = document.querySelector('meta[name="csrf-token"]');
+    document.querySelectorAll('.masq').forEach((b) => b.addEventListener('click', async () => {
+        const r = await fetch(b.dataset.url, { method: 'POST', headers: jeton ? { 'X-CSRFToken': jeton.content } : {} }); const d = await r.json();
+        b.textContent = d.masque ? 'Afficher' : 'Masquer'; b.closest('[data-com]').style.opacity = d.masque ? .5 : 1;
+    }));
+    // Vidéo ou photos
+    document.querySelectorAll('.onglet').forEach((o) => o.addEventListener('click', () => {
+        const video = o.dataset.onglet === 'video';
+        document.getElementById('partVideo').classList.toggle('hidden', !video);
+        document.getElementById('partPhotos').classList.toggle('hidden', video);
+        document.querySelectorAll('.onglet').forEach((x) => { const actif = x === o;
+            x.className = 'onglet rounded-xl py-2.5 font-semibold ' + (actif ? 'bg-rose-600 text-white' : 'bg-gray-100 text-gray-800'); });
+        if (video) { document.getElementById('photosPub').value = ''; document.getElementById('apercuPhotos').innerHTML = ''; }
+        else { const v = document.getElementById('videoId'); if (v) v.value = ''; }
+    }));
+    document.getElementById('photosPub').addEventListener('change', (e) => {
+        const z = document.getElementById('apercuPhotos'); z.innerHTML = '';
+        [...e.target.files].slice(0, {{ photos_max }}).forEach((f) => { const i = document.createElement('img');
+            i.src = URL.createObjectURL(f); i.className = 'h-20 w-full object-cover rounded-lg'; z.appendChild(i); });
+    });
+})();
+</script>
+{% endblock %}
