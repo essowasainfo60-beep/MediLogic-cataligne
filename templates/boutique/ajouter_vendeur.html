@@ -45,7 +45,7 @@
                     <input type="password" name="mot_de_passe" id="mot_de_passe" required 
                            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 transition">
                     <p class="text-xs text-gray-500 mt-1">
-                        <i class="fas fa-info-circle"></i> 8+ caractères, 1 maj, 1 min, 1 chiffre, 1 symbole
+                        <i class="fas fa-info-circle"></i> 4 caractères minimum : chiffres, lettres ou les deux
                     </p>
                 </div>
 
@@ -75,11 +75,11 @@
 <script>
 document.getElementById('vendeurForm').addEventListener('submit', function(e) {
     var mdp = document.getElementById('mot_de_passe').value;
-    var regex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
+    var regex = /^\S.{2,}\S$/;
     
     if (!regex.test(mdp)) {
         e.preventDefault();
-        alert('Le mot de passe doit contenir au moins 8 caractères, une majuscule, une minuscule, un chiffre et un symbole');
+        alert('Le mot de passe doit contenir au moins 4 caractères : chiffres, lettres ou les deux (ex. : 2580 ou awa1)');
         return false;
     }
     

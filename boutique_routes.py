@@ -329,8 +329,10 @@ def injecter_droits():
             'durees_deconnexion': DUREES_DECONNEXION,
             'cle_push_boutique': notifications.cles_vapid()[0] if boutique else None}
 
-MDP_FORT = re.compile(r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$')
-MSG_MDP_FAIBLE = 'Le mot de passe doit contenir au moins 8 caractères, une majuscule, une minuscule, un chiffre et un symbole'
+# Boutiques et équipe (gérant, gestionnaire, caissier, vendeur) : simple à retenir et à taper sur un téléphone.
+# Les essais répétés à la connexion sont bloqués (securite.py). Le compte administrateur garde une règle forte.
+MDP_FORT = re.compile(r'^\S.{2,}\S$')   # 4 caractères au moins (code chiffré, lettres ou mélange)
+MSG_MDP_FAIBLE = 'Le mot de passe doit contenir au moins 4 caractères : chiffres, lettres ou les deux (ex. : 2580 ou awa1)'
 
 
 def lire_prix(valeur):

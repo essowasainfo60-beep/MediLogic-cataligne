@@ -48,7 +48,7 @@
                 <form method="POST" action="{{ url_for('boutique.modifier_vendeur', vendeur_id=v.id) }}" class="flex flex-col">
                     <label class="text-xs text-gray-500">Nouveau mot de passe (oublié)</label>
                     <div class="flex gap-1">
-                        <input type="text" name="mot_de_passe" minlength="8" placeholder="Ex : Boutik@2026" class="flex-1 min-w-0 border border-gray-300 px-2 py-2 text-sm">
+                        <input type="text" name="mot_de_passe" minlength="4" placeholder="Ex : 2580" class="flex-1 min-w-0 border border-gray-300 px-2 py-2 text-sm">
                         <button type="submit" class="bg-gray-800 text-white px-3 rounded-lg text-sm">OK</button>
                     </div>
                 </form>
