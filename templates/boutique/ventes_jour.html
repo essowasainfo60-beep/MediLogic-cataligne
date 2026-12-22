@@ -41,7 +41,7 @@
             <p class="text-2xl font-extrabold text-orange-700">{{ "{:,.0f}".format(credit_jour).replace(',', ' ') }} FCFA</p>
         </a>
         {% endif %}
-        {% if tout_voir and remises_jour %}
+        {% if details and remises_jour %}
         <div class="bg-orange-50 border border-orange-200 rounded-2xl p-4 col-span-2">
             <p class="text-sm text-orange-800">Remises accordées (prix normal − prix vendu)</p>
             <p class="text-2xl font-extrabold text-orange-700">−{{ "{:,.0f}".format(remises_jour).replace(',', ' ') }} FCFA</p>
@@ -76,7 +76,7 @@
                 <div class="min-w-0">
                     <p class="font-bold text-gray-900">n°{{ v.numero }} · {{ v.date_commande.strftime('%H:%M') }}
                         {% if v.statut == 'annulee' %}<span class="ml-1 text-xs bg-red-100 text-red-700 rounded-full px-2 py-0.5">Annulée</span>{% elif v.statut == 'retournee' %}<span class="ml-1 text-xs bg-orange-100 text-orange-700 rounded-full px-2 py-0.5">Retour</span>{% endif %}</p>
-                    <p class="text-sm text-gray-600 truncate">{% for l in v.articles_json %}{{ l.quantite }}× {{ l.nom }}{% if tout_voir and l.prix_normal and l.prix_normal != l.prix %} <span class="text-orange-700 font-semibold">({{ "{:,.0f}".format(l.prix).replace(',', ' ') }} au lieu de {{ "{:,.0f}".format(l.prix_normal).replace(',', ' ') }})</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}</p>
+                    <p class="text-sm text-gray-600 truncate">{% for l in v.articles_json %}{{ l.quantite }}× {{ l.nom }}{% if details and l.prix_normal and l.prix_normal != l.prix %} <span class="text-orange-700 font-semibold">({{ "{:,.0f}".format(l.prix).replace(',', ' ') }} au lieu de {{ "{:,.0f}".format(l.prix_normal).replace(',', ' ') }})</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}</p>
                     <p class="text-xs text-gray-500">{{ modes[v.mode_paiement][0] if v.mode_paiement in modes else 'Espèces' }}{% if tout_voir and v.saisie_par %} · {{ v.saisie_par }}{% endif %}{% if v.client_nom != 'Client comptoir' %} · {{ v.client_nom }}{% endif %}</p>
                 </div>
                 <p class="font-extrabold whitespace-nowrap {{ 'line-through' if v.statut == 'annulee' }}">{{ "{:,.0f}".format(v.total).replace(',', ' ') }} F</p>

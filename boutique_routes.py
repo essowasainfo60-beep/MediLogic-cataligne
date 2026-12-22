@@ -957,7 +957,9 @@ def ventes_jour():
         par_mode[p.mode] = par_mode.get(p.mode, 0) + p.montant
     benefices = [comptoir.benefice(v) for v in valides]
     # Pour le gérant : prix normal, prix vendu, remise accordée, gain ou perte de chaque vente
-    details = {v.id: dict(comptoir.ecarts(v), benefice=comptoir.benefice(v)) for v in valides} if tout_voir else {}
+    # Gains, pertes et remises : gérant et gestionnaire seulement (ni vendeur ni caissier)
+    voir_gains = not getattr(current_user, 'est_vendeur', False) or current_user.role == 'gestionnaire'
+    details = {v.id: dict(comptoir.ecarts(v), benefice=comptoir.benefice(v)) for v in valides} if voir_gains else {}
     remises_jour = sum(d['remise'] for d in details.values() if d['remise'] > 0)
     ventes_remisees = sum(1 for d in details.values() if d['remise'] > 0)
     pertes = [d['benefice'] for d in details.values() if d['benefice'] is not None and d['benefice'] < 0]
@@ -969,7 +971,7 @@ def ventes_jour():
                            credit_jour=credit_jour, paiements_creance=paiements_creance,
                            nb=len(valides), articles=sum(l['quantite'] for v in valides for l in v.articles_json),
                            par_mode=par_mode, modes=comptoir.MODES_PAIEMENT, tout_voir=tout_voir, vendeur=vendeur,
-                           vendeurs=vendeurs, benefice=sum(x for x in benefices if x is not None) if tout_voir and any(x is not None for x in benefices) else None,
+                           vendeurs=vendeurs, benefice=sum(x for x in benefices if x is not None) if voir_gains and any(x is not None for x in benefices) else None,
                            benefice_partiel=any(x is None for x in benefices), hier=jour - timedelta(days=1),
                            demain=jour + timedelta(days=1) if jour < datetime.utcnow().date() else None)
 
