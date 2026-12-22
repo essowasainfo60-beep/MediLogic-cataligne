@@ -134,6 +134,16 @@ def vendre(boutique, lignes, remise=0, mode='especes', recu=None, client_nom='',
         else:
             cle = None
         choix = article.libelle_cle(cle) if cle else None
+        # Prix négocié avec le client (facultatif) : le prix normal est gardé pour que le gérant voie la remise
+        prix_normal = article.prix_de(cle)
+        prix_vendu = prix_normal
+        if l.get('prix') not in (None, ''):
+            try:
+                prix_vendu = round(float(l.get('prix')), 2)
+            except (TypeError, ValueError):
+                return None, f'« {article.nom} » : prix invalide'
+            if prix_vendu <= 0 or prix_vendu > 100000000:
+                return None, f'« {article.nom} » : prix invalide'
         photos = [p for p in (article.photos_urls or []) if p]
         index_photo = 0
         if cle:
@@ -144,7 +154,7 @@ def vendre(boutique, lignes, remise=0, mode='especes', recu=None, client_nom='',
                     break
         articles_json.append({
             'nom': article.nom + (f' ({choix})' if choix else ''), 'options': choix, 'variante': cle,
-            'prix': article.prix_de(cle), 'quantite': quantite, 'article_id': article.id, 'numero': article.numero,
+            'prix': prix_vendu, 'prix_normal': prix_normal, 'quantite': quantite, 'article_id': article.id, 'numero': article.numero,
             'photo': photos[index_photo] if photos else None, 'pa': article.prix_achat,
         })
         # Stock physique (ce que la boutique a en main) : on ne vend pas ce qu'on n'a pas
@@ -194,6 +204,13 @@ def vendre(boutique, lignes, remise=0, mode='especes', recu=None, client_nom='',
     stock.changer_statut(commande, 'livree')       # stock sorti + argent en caisse (vente directe)
     db.session.commit()
     return commande, None
+
+
+def ecarts(commande):
+    """Prix normal (catalogue), prix vendu et remise accordée (prix baissés + remise sur le total)."""
+    normal = round(sum(l.get('prix_normal', l['prix']) * l['quantite'] for l in commande.articles_json), 2)
+    vendu = round(commande.net_articles, 2)
+    return {'normal': normal, 'vendu': vendu, 'remise': round(normal - vendu, 2)}
 
 
 def benefice(commande):

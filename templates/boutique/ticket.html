@@ -42,7 +42,7 @@
         <table>
             {% for l in commande.articles_json %}
             <tr><td colspan="2">{{ l.nom }}</td></tr>
-            <tr><td class="petit">{{ l.quantite }} × {{ "{:,.0f}".format(l.prix).replace(',', ' ') }}</td>
+            <tr><td class="petit">{{ l.quantite }} × {{ "{:,.0f}".format(l.prix).replace(',', ' ') }}{% if l.prix_normal and l.prix_normal > l.prix %} <s>{{ "{:,.0f}".format(l.prix_normal).replace(',', ' ') }}</s>{% endif %}</td>
                 <td class="num">{{ "{:,.0f}".format(l.prix * l.quantite).replace(',', ' ') }}</td></tr>
             {% endfor %}
         </table>

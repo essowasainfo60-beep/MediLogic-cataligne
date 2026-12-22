@@ -108,6 +108,7 @@
     <p data-vide class="text-center text-gray-400 py-8 text-sm">Scannez ou touchez un article pour l'ajouter.</p>
     <div data-pied class="space-y-3 pt-3 mt-2 border-t border-gray-100">
         <div class="flex justify-between text-sm text-gray-600"><span>Sous-total</span><span data-sous-total></span></div>
+        <div data-bloc-baisse class="hidden flex justify-between text-sm text-orange-700"><span data-baisse-lib>Prix baissés (déjà déduits)</span><span data-baisse></span></div>
         <div class="flex items-center justify-between gap-2 text-sm">
             <span class="text-gray-600">Remise</span>
             <div class="flex items-center gap-1">
@@ -256,7 +257,7 @@
         const ligne = panier.find((l) => l.id === a.id && l.cle === (cle || null));
         if (ligne) ligne.q += q;
         else panier.push({ id: a.id, cle: cle || null, nom: a.nom + (cle ? ' (' + a.v[cle].l + ')' : ''),
-                           prix: cle ? a.v[cle].p : a.prix, q: q, photo: photoDe(a, cle) });
+                           prix: cle ? a.v[cle].p : a.prix, normal: cle ? a.v[cle].p : a.prix, q: q, photo: photoDe(a, cle) });
         bip(true);
         message('✓ ' + a.nom + (cle ? ' (' + a.v[cle].l + ')' : '') + ' ajouté', true);
         dessinerPanier(true);
@@ -377,13 +378,24 @@
             const li = document.createElement('li');
             li.className = 'py-2 flex items-center gap-2';
             li.innerHTML = '<img alt="" class="h-11 w-11 rounded-lg object-cover bg-gray-100 flex-shrink-0">'
-                + '<div class="flex-1 min-w-0"><p class="text-sm font-semibold leading-tight truncate nom"></p><p class="text-xs text-gray-500">' + fcfa(l.prix) + '</p></div>'
+                + '<div class="flex-1 min-w-0"><p class="text-sm font-semibold leading-tight truncate nom"></p>'
+                + '<button type="button" data-prix class="text-xs text-left ' + (l.prix !== l.normal ? 'text-orange-700 font-bold' : 'text-gray-500') + '" title="Changer le prix">'
+                + fcfa(l.prix) + (l.prix !== l.normal ? ' <s class="text-gray-400 font-normal">' + fcfa(l.normal) + '</s>' : '') + ' <i class="fas fa-pen text-[10px]"></i></button></div>'
                 + '<div class="flex items-center border border-gray-200 rounded-lg"><button type="button" class="px-2.5 py-1 text-lg" data-m>−</button>'
                 + '<span class="w-7 text-center font-bold">' + l.q + '</span><button type="button" class="px-2.5 py-1 text-lg" data-p>+</button></div>'
                 + '<p class="w-20 text-right text-sm font-bold">' + fcfa(l.prix * l.q) + '</p>';
             if (l.photo) li.querySelector('img').src = l.photo; else li.querySelector('img').classList.add('invisible');
             li.querySelector('.nom').textContent = l.nom;
             li.querySelector('[data-m]').addEventListener('click', () => { l.q -= 1; if (l.q <= 0) panier.splice(i, 1); dessinerPanier(); });
+            li.querySelector('[data-prix]').addEventListener('click', () => {
+                const v = prompt('Prix vendu pour « ' + l.nom + ' » (prix normal : ' + fcfa(l.normal) + ')\nLaissez vide pour revenir au prix normal.', l.prix !== l.normal ? l.prix : '');
+                if (v === null) return;
+                const n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.'));
+                if (String(v).trim() === '') l.prix = l.normal;
+                else if (!(n > 0)) { message('Prix invalide', false); return; }
+                else l.prix = Math.round(n);
+                dessinerPanier();
+            });
             li.querySelector('[data-p]').addEventListener('click', () => {
                 const a = CATALOGUE.find((x) => x.id === l.id);
                 const max = enMain(a, l.cle);
@@ -396,6 +408,10 @@
         conteneur.querySelector('[data-vide]').classList.toggle('hidden', panier.length > 0);
         conteneur.querySelector('[data-pied]').classList.toggle('hidden', !panier.length);
         conteneur.querySelector('[data-sous-total]').textContent = fcfa(t.st);
+        const baisse = panier.reduce((n, l) => n + (l.normal - l.prix) * l.q, 0);
+        conteneur.querySelector('[data-bloc-baisse]').classList.toggle('hidden', !baisse);
+        conteneur.querySelector('[data-baisse]').textContent = (baisse > 0 ? '−' : '+') + fcfa(Math.abs(baisse));
+        conteneur.querySelector('[data-baisse-lib]').textContent = baisse > 0 ? 'Prix baissés (déjà déduits)' : 'Prix augmentés (déjà comptés)';
         conteneur.querySelector('[data-total]').textContent = fcfa(t.total);
         if (document.activeElement !== conteneur.querySelector('[data-remise]')) conteneur.querySelector('[data-remise]').value = champs.remise || '';
         conteneur.querySelector('[data-remise-type]').value = champs.remiseType || 'f';
@@ -455,7 +471,7 @@
         document.querySelectorAll('[data-valider]').forEach((b) => { b.disabled = true; b.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Enregistrement…'; });
         try {
             const r = await fetch(URL_VENTE, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                body: JSON.stringify({ lignes: panier.map((l) => ({ article_id: l.id, cle: l.cle, quantite: l.q })), remise: t.remise,
+                body: JSON.stringify({ lignes: panier.map((l) => ({ article_id: l.id, cle: l.cle, quantite: l.q, prix: l.prix !== l.normal ? l.prix : null })), remise: t.remise,
                                        mode, recu: mode === 'especes' && !champs.credit ? (champs.recu || null) : null, client_nom: champs.nom || '', client_tel: champs.tel || '',
                                        paye: champs.credit ? (champs.paye || '0') : null }) });
             const d = await r.json();

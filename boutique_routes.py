@@ -907,7 +907,8 @@ def ticket_vente(commande_id):
     commande = Commande.query.filter_by(id=commande_id, boutique_id=boutique_connectee().id).first_or_404()
     lignes = [f"🧾 *{commande.boutique.nom_boutique}*", f"Ticket n°{commande.numero} · {commande.date_commande.strftime('%d/%m/%Y %H:%M')}", '']
     for l in commande.articles_json:
-        lignes.append(f"{l['quantite']} × {l['nom']} : {msg.fcfa(l['prix'] * l['quantite'])}")
+        lignes.append(f"{l['quantite']} × {l['nom']} : {msg.fcfa(l['prix'] * l['quantite'])}"
+                      + (f" (au lieu de {msg.fcfa(l['prix_normal'] * l['quantite'])})" if l.get('prix_normal', l['prix']) > l['prix'] else ''))
     if commande.remise:
         lignes.append(f"Remise : -{msg.fcfa(commande.remise)}")
     lignes.append(f"*Total : {msg.fcfa(commande.total)}*")
@@ -955,9 +956,16 @@ def ventes_jour():
     for p in paiements_creance:
         par_mode[p.mode] = par_mode.get(p.mode, 0) + p.montant
     benefices = [comptoir.benefice(v) for v in valides]
+    # Pour le gérant : prix normal, prix vendu, remise accordée, gain ou perte de chaque vente
+    details = {v.id: dict(comptoir.ecarts(v), benefice=comptoir.benefice(v)) for v in valides} if tout_voir else {}
+    remises_jour = sum(d['remise'] for d in details.values() if d['remise'] > 0)
+    ventes_remisees = sum(1 for d in details.values() if d['remise'] > 0)
+    pertes = [d['benefice'] for d in details.values() if d['benefice'] is not None and d['benefice'] < 0]
     vendeurs = sorted({v for (v,) in db.session.query(Commande.saisie_par).filter(
         Commande.boutique_id == b.id, Commande.source == 'comptoir', Commande.saisie_par.isnot(None)).distinct()}) if tout_voir else []
     return render_template('boutique/ventes_jour.html', ventes=ventes, jour=jour, total=sum(par_mode.values()),
+                           details=details, remises_jour=remises_jour, ventes_remisees=ventes_remisees,
+                           pertes_nb=len(pertes), pertes_total=-sum(pertes),
                            credit_jour=credit_jour, paiements_creance=paiements_creance,
                            nb=len(valides), articles=sum(l['quantite'] for v in valides for l in v.articles_json),
                            par_mode=par_mode, modes=comptoir.MODES_PAIEMENT, tout_voir=tout_voir, vendeur=vendeur,

@@ -41,6 +41,13 @@
             <p class="text-2xl font-extrabold text-orange-700">{{ "{:,.0f}".format(credit_jour).replace(',', ' ') }} FCFA</p>
         </a>
         {% endif %}
+        {% if tout_voir and remises_jour %}
+        <div class="bg-orange-50 border border-orange-200 rounded-2xl p-4 col-span-2">
+            <p class="text-sm text-orange-800">Remises accordées (prix normal − prix vendu)</p>
+            <p class="text-2xl font-extrabold text-orange-700">−{{ "{:,.0f}".format(remises_jour).replace(',', ' ') }} FCFA</p>
+            <p class="text-xs text-orange-800">sur {{ ventes_remisees }} vente{{ 's' if ventes_remisees > 1 }}{% if pertes_nb %} · <b class="text-red-700">{{ pertes_nb }} vendue{{ 's' if pertes_nb > 1 }} à perte (−{{ "{:,.0f}".format(pertes_total).replace(',', ' ') }} F)</b>{% endif %}</p>
+        </div>
+        {% endif %}
         {% if benefice is not none %}
         <div class="bg-white rounded-2xl shadow-sm p-4 col-span-2 sm:col-span-2">
             <p class="text-sm text-gray-500">Bénéfice{% if benefice_partiel %} <span class="text-xs">(articles avec prix d'achat)</span>{% endif %}</p>
@@ -69,11 +76,26 @@
                 <div class="min-w-0">
                     <p class="font-bold text-gray-900">n°{{ v.numero }} · {{ v.date_commande.strftime('%H:%M') }}
                         {% if v.statut == 'annulee' %}<span class="ml-1 text-xs bg-red-100 text-red-700 rounded-full px-2 py-0.5">Annulée</span>{% elif v.statut == 'retournee' %}<span class="ml-1 text-xs bg-orange-100 text-orange-700 rounded-full px-2 py-0.5">Retour</span>{% endif %}</p>
-                    <p class="text-sm text-gray-600 truncate">{% for l in v.articles_json %}{{ l.quantite }}× {{ l.nom }}{{ ', ' if not loop.last }}{% endfor %}</p>
+                    <p class="text-sm text-gray-600 truncate">{% for l in v.articles_json %}{{ l.quantite }}× {{ l.nom }}{% if tout_voir and l.prix_normal and l.prix_normal != l.prix %} <span class="text-orange-700 font-semibold">({{ "{:,.0f}".format(l.prix).replace(',', ' ') }} au lieu de {{ "{:,.0f}".format(l.prix_normal).replace(',', ' ') }})</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}</p>
                     <p class="text-xs text-gray-500">{{ modes[v.mode_paiement][0] if v.mode_paiement in modes else 'Espèces' }}{% if tout_voir and v.saisie_par %} · {{ v.saisie_par }}{% endif %}{% if v.client_nom != 'Client comptoir' %} · {{ v.client_nom }}{% endif %}</p>
                 </div>
                 <p class="font-extrabold whitespace-nowrap {{ 'line-through' if v.statut == 'annulee' }}">{{ "{:,.0f}".format(v.total).replace(',', ' ') }} F</p>
             </div>
+            {% set d = details.get(v.id) %}
+            {% if d and (d.remise or d.benefice is not none) %}
+            <div class="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
+                <div class="bg-gray-50 rounded-lg px-2 py-1.5"><p class="text-gray-500">Prix normal</p><p class="font-bold">{{ "{:,.0f}".format(d.normal).replace(',', ' ') }} F</p></div>
+                <div class="bg-gray-50 rounded-lg px-2 py-1.5"><p class="text-gray-500">Vendu</p><p class="font-bold">{{ "{:,.0f}".format(d.vendu).replace(',', ' ') }} F</p></div>
+                <div class="rounded-lg px-2 py-1.5 {{ 'bg-orange-50 text-orange-800' if d.remise > 0 else 'bg-gray-50' }}"><p class="{{ '' if d.remise > 0 else 'text-gray-500' }}">{{ 'Remise' if d.remise >= 0 else 'Vendu plus cher' }}</p>
+                    <p class="font-bold">{{ ('−' if d.remise > 0 else ('+' if d.remise < 0 else '')) ~ "{:,.0f}".format(d.remise|abs).replace(',', ' ') }} F</p></div>
+                {% if d.benefice is not none %}
+                <div class="rounded-lg px-2 py-1.5 {{ 'bg-red-50 text-red-700' if d.benefice < 0 else 'bg-emerald-50 text-emerald-800' }}"><p>{{ 'Perte' if d.benefice < 0 else 'Gain' }}</p>
+                    <p class="font-bold">{{ ('−' if d.benefice < 0 else '+') ~ "{:,.0f}".format(d.benefice|abs).replace(',', ' ') }} F</p></div>
+                {% else %}
+                <div class="bg-gray-50 rounded-lg px-2 py-1.5 text-gray-500"><p>Gain</p><p>prix d’achat manquant</p></div>
+                {% endif %}
+            </div>
+            {% endif %}
             <div class="flex flex-wrap gap-2 mt-2 text-sm">
                 <a href="{{ url_for('boutique.ticket_vente', commande_id=v.id, retour=request.full_path) }}" class="px-3 py-1.5 rounded-lg bg-gray-100"><i class="fas fa-receipt mr-1"></i>Ticket</a>
                 <a href="{{ url_for('boutique.commande_details', commande_id=v.id) }}" class="px-3 py-1.5 rounded-lg bg-gray-100">Détails / retour</a>
