@@ -84,7 +84,7 @@
                     <td class="px-3 py-2 text-right whitespace-nowrap">{{ fcfa(a.stock * a.prix) if a.stock and a.stock > 0 else '—' }}</td>
                     <td class="px-3 py-2">
                         {% if a.suit_variantes %}<span class="text-xs text-purple-700">détail ci-dessous ↓</span>
-                        {% else %}<input type="number" name="compte_{{ a.id }}" min="0" placeholder="{{ a.stock if a.stock is not none else '' }}" class="w-24 border border-gray-300 rounded-lg px-2 py-1">{% endif %}
+                        {% else %}<input type="number" name="compte_{{ a.id }}" data-prix="{{ a.prix }}" min="0" placeholder="{{ a.stock if a.stock is not none else '' }}" class="w-24 border border-gray-300 rounded-lg px-2 py-1">{% endif %}
                     </td>
                 </tr>
                 {% if a.suit_variantes %}
@@ -98,7 +98,7 @@
                                 <label class="flex items-center gap-2 text-sm">
                                     <span class="flex-1 min-w-0 truncate">{{ v.libelle }}</span>
                                     <span class="w-10 text-right font-bold {{ 'text-red-600' if v.stock <= 0 else 'text-orange-500' if v.stock <= 2 else '' }}">{{ v.stock }}</span>
-                                    <input type="number" name="compte_{{ a.id }}::{{ v.cle }}" min="0" placeholder="{{ v.stock }}" aria-label="{{ v.libelle }} : compté"
+                                    <input type="number" name="compte_{{ a.id }}::{{ v.cle }}" data-prix="{{ v.prix }}" min="0" placeholder="{{ v.stock }}" aria-label="{{ v.libelle }} : compté"
                                            class="w-16 border border-gray-300 rounded-lg px-2 py-0.5">
                                 </label>
                                 {% endfor %}
@@ -123,4 +123,5 @@
         {% endif %}
     </form>
 </div>
+<script src="{{ url_for('static', filename='alerte_stock.js') }}" defer></script>
 {% endblock %}

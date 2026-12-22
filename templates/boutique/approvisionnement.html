@@ -180,6 +180,8 @@
     $('valider').addEventListener('click', async () => {
         const manque = lignes.find((l) => l.a.suivi && !l.cle);
         if (manque) return message('« ' + manque.a.nom + ' » : choisissez la taille / couleur reçue', false);
+        const alerte = window.AlerteStock && AlerteStock.verifier(lignes.map((l) => ({ q: l.q, nom: l.a.nom, prix: l.a.prix })));
+        if (alerte && !confirm(alerte)) return;
         const b = $('valider'); b.disabled = true;
         try {
             const r = await fetch(URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
@@ -193,4 +195,5 @@
     dessiner();
 })();
 </script>
+<script src="{{ url_for('static', filename='alerte_stock.js') }}" defer></script>
 {% endblock %}
