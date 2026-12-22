@@ -898,7 +898,7 @@ def vendre_valider():
     monnaie = (commande.montant_recu - commande.total) if commande.montant_recu is not None else None
     return jsonify(success=True, id=commande.id, numero=commande.numero, total=commande.total,
                    monnaie=monnaie, reste_du=commande.reste_du, ticket=url_for('boutique.ticket_vente', commande_id=commande.id),
-                   catalogue=comptoir.catalogue_caisse(b.id))
+                   stocks=comptoir.stocks_apres_vente(commande))
 
 
 @boutique_bp.route('/vente/<int:commande_id>/ticket')

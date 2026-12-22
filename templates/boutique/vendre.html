@@ -32,7 +32,7 @@
                 <div class="flex gap-2">
                     <div class="relative flex-1">
                         <i class="fas fa-barcode absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400"></i>
-                        <input id="recherche" type="search" autocomplete="off" autofocus enterkeyhint="search"
+                        <input id="recherche" type="search" autocomplete="off" enterkeyhint="search"
                                placeholder="Scannez, ou tapez nom / n° / code"
                                class="w-full pl-10 pr-3 py-3.5 border-2 border-gray-200 rounded-2xl text-base focus:outline-none focus:border-green-500">
                     </div>
@@ -476,7 +476,13 @@
                                        paye: champs.credit ? (champs.paye || '0') : null }) });
             const d = await r.json();
             if (!d.success) throw new Error(d.message || 'Vente refusée');
-            CATALOGUE = d.catalogue;
+            // Stock mis à jour sur place (pas de rechargement du catalogue) ; ventes comptées pour « Plus vendus »
+            panier.forEach((l) => { const a = CATALOGUE.find((x) => x.id === l.id); if (a) a.vd = (a.vd || 0) + l.q; });
+            Object.entries(d.stocks || {}).forEach(([id, st]) => {
+                const a = CATALOGUE.find((x) => x.id === +id); if (!a) return;
+                a.s = st.s; Object.entries(st.v || {}).forEach(([cle, n]) => { if (a.v[cle]) a.v[cle].s = n; });
+            });
+            panier = []; Object.keys(champs).forEach((k) => delete champs[k]); mode = 'especes';   // prêt pour la vente suivante
             $('okNumero').textContent = 'Ticket n°' + d.numero;
             $('okTotal').textContent = fcfa(d.total);
             $('okMonnaie').classList.toggle('hidden', !(d.monnaie > 0 || d.reste_du > 0));
@@ -495,12 +501,22 @@
             dessinerPanier();
         }
     }
-    $('okNouvelle').addEventListener('click', () => {
-        panier = []; Object.keys(champs).forEach((k) => delete champs[k]); mode = 'especes';
+    function nouvelleVente() {
         $('feuilleOk').classList.add('hidden');
         dessinerPanier(); dessinerTuiles();
-        $('recherche').focus();
+        if (ordinateur) $('recherche').focus();
+    }
+    $('okNouvelle').addEventListener('click', nouvelleVente);
+    $('feuilleOk').addEventListener('click', (e) => { if (e.target === $('feuilleOk')) nouvelleVente(); });
+    // Douchette : scanner l'article suivant ferme la fenêtre « Vente enregistrée » et l'ajoute directement
+    document.addEventListener('keydown', (e) => {
+        if ($('feuilleOk').classList.contains('hidden') || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key.length === 1) { nouvelleVente(); $('recherche').focus(); }
+        else if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); nouvelleVente(); }
     });
+    // Sur ordinateur (douchette), le champ de recherche est prêt ; sur téléphone, pas de clavier qui cache les articles
+    const ordinateur = window.matchMedia('(pointer: fine)').matches;
+    if (ordinateur) $('recherche').focus();
 
     dessinerTuiles();
     dessinerPanier();

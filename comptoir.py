@@ -206,6 +206,16 @@ def vendre(boutique, lignes, remise=0, mode='especes', recu=None, client_nom='',
     return commande, None
 
 
+def stocks_apres_vente(commande):
+    """Stock restant des seuls articles vendus (la caisse se met à jour sans recharger tout le catalogue)."""
+    res = {}
+    for l in commande.articles_json:
+        a = db.session.get(Article, l.get('article_id'))
+        if a and str(a.id) not in res:
+            res[str(a.id)] = {'s': a.stock, 'v': {cle: a.stock_variante(cle) for cle, _ in a.combinaisons()} if a.suit_variantes else {}}
+    return res
+
+
 def ecarts(commande):
     """Prix normal (catalogue), prix vendu et remise accordée (prix baissés + remise sur le total)."""
     normal = round(sum(l.get('prix_normal', l['prix']) * l['quantite'] for l in commande.articles_json), 2)
