@@ -12,11 +12,12 @@ Commande livrée par un livreur (paiement à la livraison) :
                               (« paiement livreur »).
 Commande livrée sans livreur (retrait en boutique) : l'argent entre directement.
 """
+import re
 from datetime import datetime
 
 from flask_login import current_user
 
-from models import db, MouvementCaisse
+from models import db, Approvisionnement, Commande, MouvementCaisse
 
 
 def ajouter(boutique_id, type_mouvement, montant, libelle, categorie=None, livreur_id=None, commande_id=None, date=None):
@@ -25,6 +26,45 @@ def ajouter(boutique_id, type_mouvement, montant, libelle, categorie=None, livre
         categorie=categorie, livreur_id=livreur_id, commande_id=commande_id, date=date or datetime.utcnow(),
         par=getattr(current_user, 'nom_utilisateur', None) if current_user and current_user.is_authenticated else None,
     ))
+
+
+def articles_des_mouvements(boutique_id, mouvements):
+    """{id du mouvement: [(n° de commande ou None, « Robe x2, Sac x1 »)]} pour le journal de caisse.
+    Un versement de livreur couvre plusieurs commandes et un approvisionnement un bon :
+    leurs numéros sont dans le libellé."""
+    ids, numeros, bons = {}, {}, {}
+    for m in mouvements:
+        libelle = m.libelle or ''
+        if m.commande_id:
+            ids[m.id] = m.commande_id
+        elif m.type == 'versement' and ' : commandes ' in libelle:
+            fin = libelle.rsplit(' : commandes ', 1)[1]
+            if len(libelle) >= 200:              # libellé coupé : le dernier numéro peut être incomplet
+                fin = fin.rpartition(',')[0]
+            numeros[m.id] = [int(n) for n in re.findall(r'n°(\d+)', fin)]
+        elif m.type == 'charge' and m.categorie == 'Achat de marchandises':
+            bon = re.match(r'(?:Paiement fournisseur : a|A)pprovisionnement n°(\d+)', libelle)
+            if bon:
+                bons[m.id] = int(bon.group(1))
+
+    def charger(modele, colonne, valeurs):
+        valeurs = set(valeurs)
+        return {getattr(x, colonne.key): x for x in modele.query.filter(
+            modele.boutique_id == boutique_id, colonne.in_(valeurs))} if valeurs else {}
+    par_id = charger(Commande, Commande.id, ids.values())
+    par_numero = charger(Commande, Commande.numero_commande, [n for l in numeros.values() for n in l])
+    par_bon = charger(Approvisionnement, Approvisionnement.id, bons.values())
+
+    resultat = {}
+    for mid, cid in ids.items():
+        if cid in par_id:
+            resultat[mid] = [(None, par_id[cid].articles_texte)]
+    for mid, liste in numeros.items():
+        resultat[mid] = [(n, par_numero[n].articles_texte) for n in liste if n in par_numero]
+    for mid, bid in bons.items():
+        if bid in par_bon:
+            resultat[mid] = [(None, ', '.join(f"{l['nom']} x{l['quantite']}" for l in par_bon[bid].lignes or []))]
+    return resultat
 
 
 def a_remettre(commande):

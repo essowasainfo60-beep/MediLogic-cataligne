@@ -499,6 +499,11 @@ class Commande(db.Model):
         return sum(a['prix'] * a['quantite'] for a in self.articles_json)
 
     @property
+    def articles_texte(self):
+        """« Robe (Noir) x2, Sac x1 » : les articles sur une ligne (historique, caisse, export)."""
+        return ', '.join(f"{a['nom']} x{a['quantite']}" for a in self.articles_json or [])
+
+    @property
     def net_articles(self):
         """Ce que rapportent les articles à la boutique, après la remise."""
         return self.sous_total - (self.remise or 0)

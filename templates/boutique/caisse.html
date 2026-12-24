@@ -64,6 +64,7 @@
                             <input type="checkbox" name="commande_id" value="{{ c.id }}" checked class="h-4 w-4">
                             <a href="{{ url_for('boutique.commande_details', commande_id=c.id) }}" class="flex-1 min-w-0 truncate hover:underline">
                                 n°{{ c.numero }} · {{ c.client_nom }} <span class="text-gray-400">· livrée le {{ c.date_livraison.strftime('%d/%m %H:%M') if c.date_livraison else '—' }}</span>
+                                <span class="block truncate text-xs text-purple-700">{{ c.articles_texte }}</span>
                             </a>
                             <span class="text-right whitespace-nowrap">
                                 <strong>{{ fcfa(a_remettre(c)) }}</strong>
@@ -114,10 +115,11 @@
                         </thead>
                         <tbody id="lignesCaisse" class="divide-y divide-gray-100">
                             {% for m in journal %}
-                            <tr data-item="{{ m.type_libelle }} {{ m.categorie or '' }} {{ m.libelle }} {{ m.date.strftime('%d/%m/%Y') }}">
+                            <tr data-item="{{ m.type_libelle }} {{ m.categorie or '' }} {{ m.libelle }} {{ m.date.strftime('%d/%m/%Y') }}{% for n, noms in articles.get(m.id, []) %} {{ noms }}{% endfor %}">
                                 <td class="px-4 py-2 whitespace-nowrap text-gray-500">{{ m.date.strftime('%d/%m %H:%M') }}</td>
                                 <td class="px-4 py-2"><span class="px-2 py-0.5 rounded-full text-xs font-semibold {{ m.type_classe }}">{{ m.type_libelle }}</span></td>
                                 <td class="px-4 py-2">{% if m.categorie %}<span class="text-gray-500">{{ m.categorie }} · </span>{% endif %}{{ m.libelle }}
+                                    {% for n, noms in articles.get(m.id, []) %}<span class="block text-xs font-medium text-purple-700">{% if n %}n°{{ n }} : {% endif %}{{ noms }}</span>{% endfor %}
                                     {% if m.par %}<span class="block text-[11px] text-gray-400">par {{ m.par }}</span>{% endif %}</td>
                                 <td class="px-4 py-2 text-right font-bold whitespace-nowrap {{ 'text-green-600' if m.montant > 0 else 'text-red-600' }}">{{ '+' if m.montant > 0 }}{{ fcfa(m.montant) }}</td>
                                 <td class="px-2 py-2 text-right">

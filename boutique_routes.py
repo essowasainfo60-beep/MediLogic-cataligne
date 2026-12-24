@@ -52,7 +52,7 @@ GESTION = {
     'inventaire', 'entree_stock', 'mouvements_stock', 'ajouter_article', 'modifier_article', 'supprimer_photo',
     'photo_principale', 'archiver_article', 'restaurer_article', 'articles_archives', 'livreurs', 'basculer_livreur', 'modifier_livreur',
     'ajouter_zone', 'modifier_zone', 'zones_modele', 'envoyer_espace_livreur', 'nouveau_lien_livreur',
-    'statistiques', 'historique', 'message_statut', 'historique_csv', 'retour_commande', 'codes_promo', 'modifier_code_promo', 'regler_fidelite',
+    'statistiques', 'historique', 'message_statut', 'historique_csv', 'historique_pdf', 'retour_commande', 'codes_promo', 'modifier_code_promo', 'regler_fidelite',
     'annoncer_article', 'annoncer_nouveautes', 'envoyer_video', 'code_barre_nouveau', 'etiquettes', 'etiquettes_codes',
     'approvisionnement', 'approvisionner', 'payer_approvisionnement', 'basculer_en_ligne',
 }
@@ -2274,12 +2274,10 @@ def _filtrer_historique(args):
                                         Commande.client_adresse.ilike(motif)))
     return requete.order_by(Commande.date_commande.desc())
 
-@boutique_bp.route('/historique')
-@login_required
-def historique():
-    commandes_list = _filtrer_historique(request.args).all()
+
+def _resume_historique(commandes_list):
     livrees = [c for c in commandes_list if c.statut == 'livree']
-    resume = {
+    return {
         'nombre': len(commandes_list),
         'livrees': len(livrees),
         'en_livraison': sum(c.statut == 'en_livraison' for c in commandes_list),
@@ -2287,6 +2285,14 @@ def historique():
         'montant_livre': sum(c.total for c in livrees),
         'frais_livraison': sum(c.frais_livraison or 0 for c in livrees),
     }
+
+
+@boutique_bp.route('/historique')
+@login_required
+def historique():
+    commandes_list = _filtrer_historique(request.args).all()
+    livrees = [c for c in commandes_list if c.statut == 'livree']
+    resume = _resume_historique(commandes_list)
     # Bilan par livreur : commandes livrées et montant encaissé
     par_livreur = {}
     for c in livrees:
@@ -2299,6 +2305,31 @@ def historique():
                            zones=Zone.query.filter_by(boutique_id=current_user.id).order_by(Zone.nom).all(),
                            statuts=Commande.STATUTS, sources=Commande.SOURCES, f=request.args, fcfa=msg.fcfa)
 
+@boutique_bp.route('/historique.pdf')
+@login_required
+def historique_pdf():
+    import export_pdf   # chargé seulement quand on télécharge
+    a = request.args
+    commandes_list = _filtrer_historique(a).all()
+    du, fin = _bornes(a.get('du'), a.get('au'))
+    f = '%d/%m/%Y %H:%M'
+    criteres = [f'du {du.strftime(f)}' if du else 'depuis le début',
+                f"au {((fin - timedelta(minutes=1)) if fin else datetime.utcnow()).strftime(f)}"]
+    if a.get('statut') in Commande.STATUTS:
+        criteres.append('statut : ' + Commande.STATUTS[a['statut']][0])
+    if a.get('source') in Commande.SOURCES:
+        criteres.append('provenance : ' + Commande.SOURCES[a['source']])
+    for modele, cle in ((Livreur, 'livreur'), (Zone, 'zone')):
+        if a.get(cle, type=int):
+            x = modele.query.filter_by(id=a.get(cle, type=int), boutique_id=current_user.id).first()
+            criteres.append(f"{cle} : {x.nom if x else '?'}")
+    if (a.get('q') or '').strip():
+        criteres.append('client : ' + a['q'].strip())
+    pdf = export_pdf.historique(boutique_connectee(), commandes_list, _resume_historique(commandes_list), criteres)
+    return Response(pdf, mimetype='application/pdf', headers={
+        'Content-Disposition': f"attachment; filename=historique-{datetime.utcnow().strftime('%Y-%m-%d')}.pdf"})
+
+
 @boutique_bp.route('/historique.csv')
 @login_required
 def historique_csv():
@@ -2309,7 +2340,7 @@ def historique_csv():
     for c in _filtrer_historique(request.args):
         w.writerow([c.numero, c.date_commande.strftime('%d/%m/%Y %H:%M'), c.source_libelle, c.client_nom,
                     c.client_telephone, c.client_adresse, c.zone.nom if c.zone else '',
-                    ', '.join(f"{a['nom']} x{a['quantite']}" for a in c.articles_json),
+                    c.articles_texte,
                     f'{c.sous_total:.0f}', f'{c.frais_livraison or 0:.0f}', f'{c.total:.0f}', c.statut_libelle, (c.livre_par_nom if c.statut in ('livree', 'retournee') else (c.livreur.nom if c.livreur else '')),
                     c.date_livraison.strftime('%d/%m/%Y %H:%M') if c.date_livraison else ''])
     # BOM UTF-8 : Excel affiche alors correctement les accents
@@ -2590,7 +2621,8 @@ def page_caisse():
     for c in _frais_a_payer():
         frais_dus.setdefault(c.livreur, []).append(c)
 
-    return render_template('boutique/caisse.html', modes_abonnement=abonnement.MODES, solde=solde, journal=journal, entrees=entrees, sorties=sorties,
+    return render_template('boutique/caisse.html', modes_abonnement=abonnement.MODES, solde=solde, journal=journal,
+                           articles=caisse.articles_des_mouvements(current_user.id, journal), entrees=entrees, sorties=sorties,
                            charges_par_categorie=sorted(charges_par_categorie.items(), key=lambda x: -x[1]),
                            a_recuperer=a_recuperer, frais_dus=frais_dus, a_remettre=caisse.a_remettre,
                            du=du.strftime('%Y-%m-%dT%H:%M'), au=au.strftime('%Y-%m-%dT%H:%M'),

@@ -8,9 +8,12 @@
         <h1 class="text-2xl md:text-3xl font-bold text-gray-800">
             <i class="fas fa-clock-rotate-left text-purple-500 mr-2"></i> Historique des commandes et livraisons
         </h1>
-        <a href="{{ url_for('boutique.historique_csv', **f.to_dict()) }}" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 text-center">
-            <i class="fas fa-file-excel mr-1"></i> Exporter (Excel)
-        </a>
+        <div class="flex flex-col items-stretch sm:items-end gap-1">
+            <a href="{{ url_for('boutique.historique_pdf', **f.to_dict()) }}" class="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 text-center font-semibold">
+                <i class="fas fa-file-pdf mr-1"></i> Télécharger en PDF
+            </a>
+            <a href="{{ url_for('boutique.historique_csv', **f.to_dict()) }}" class="text-xs text-gray-500 hover:underline text-center">ou en fichier Excel</a>
+        </div>
     </div>
 
     <!-- Filtres -->
@@ -66,7 +69,7 @@
         <table class="w-full text-sm">
             <thead class="bg-gray-50 text-gray-600 text-left">
                 <tr>
-                    <th class="px-3 py-2">N°</th><th class="px-3 py-2">Date</th><th class="px-3 py-2">Client</th>
+                    <th class="px-3 py-2">N°</th><th class="px-3 py-2">Date</th><th class="px-3 py-2">Client</th><th class="px-3 py-2">Articles</th>
                     <th class="px-3 py-2">Zone</th><th class="px-3 py-2">Provenance</th><th class="px-3 py-2 text-right">Total</th>
                     <th class="px-3 py-2">Statut</th><th class="px-3 py-2">Livreur</th><th class="px-3 py-2">Livrée le</th>
                 </tr>
@@ -77,6 +80,7 @@
                     <td class="px-3 py-2 font-semibold">{{ c.numero }}</td>
                     <td class="px-3 py-2 whitespace-nowrap">{{ c.date_commande.strftime('%d/%m/%Y %H:%M') }}</td>
                     <td class="px-3 py-2">{{ c.client_nom }}<br><span class="text-xs text-gray-500">{{ c.client_telephone }}</span></td>
+                    <td class="px-3 py-2 min-w-[12rem]">{% for a in c.articles_json %}<span class="block">{{ a.nom }} <strong class="text-purple-700">x{{ a.quantite }}</strong></span>{% endfor %}</td>
                     <td class="px-3 py-2">{{ c.zone.nom if c.zone else '—' }}</td>
                     <td class="px-3 py-2">{{ c.source_libelle }}</td>
                     <td class="px-3 py-2 text-right whitespace-nowrap">{{ fcfa(c.total) }}</td>
@@ -85,7 +89,7 @@
                     <td class="px-3 py-2 whitespace-nowrap">{{ c.date_livraison.strftime('%d/%m/%Y %H:%M') if c.date_livraison else '—' }}</td>
                 </tr>
                 {% else %}
-                <tr><td colspan="9" class="px-3 py-10 text-center text-gray-500">Aucune commande pour ces critères.</td></tr>
+                <tr><td colspan="10" class="px-3 py-10 text-center text-gray-500">Aucune commande pour ces critères.</td></tr>
                 {% endfor %}
             </tbody>
         </table>
