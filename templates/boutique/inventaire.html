@@ -39,10 +39,10 @@
                 {% for a in articles if not a.archive %}
                 {% if a.suit_variantes %}
                 <optgroup label="n°{{ a.numero }} · {{ a.nom }} (stock : {{ a.stock }})">
-                    {% for v in a.lignes_variantes() %}<option value="{{ a.id }}::{{ v.cle }}">{{ a.nom }} · {{ v.libelle }} (stock : {{ v.stock }})</option>{% endfor %}
+                    {% for v in a.lignes_variantes() %}<option value="{{ a.id }}::{{ v.cle }}" {{ 'selected' if choisi and choisi.id == a.id and loop.first }}>{{ a.nom }} · {{ v.libelle }} (stock : {{ v.stock }})</option>{% endfor %}
                 </optgroup>
                 {% else %}
-                <option value="{{ a.id }}">n°{{ a.numero }} · {{ a.nom }}{% if a.stock is not none %} (stock : {{ a.stock }}){% endif %}</option>
+                <option value="{{ a.id }}" {{ 'selected' if choisi and choisi.id == a.id }}>n°{{ a.numero }} · {{ a.nom }}{% if a.stock is not none %} (stock : {{ a.stock }}){% endif %}</option>
                 {% endif %}
                 {% endfor %}
             </select>
@@ -56,7 +56,12 @@
     {% endif %}
 
     <!-- Comptage -->
-    {% if articles %}{{ recherche('#lignesInventaire', 'Rechercher un article : nom ou n°…', None, 'mb-3') }}{% endif %}
+    {% if choisi %}
+    <div class="flex items-center justify-between gap-2 bg-purple-50 border border-purple-200 rounded-xl px-4 py-3 mb-3 text-sm">
+        <span class="min-w-0"><i class="fas fa-box text-purple-600 mr-1"></i> Article choisi : <b>n°{{ choisi.numero }} · {{ choisi.nom }}</b></span>
+        <a href="{{ url_for('boutique.inventaire') }}" class="text-purple-700 font-semibold whitespace-nowrap">Voir tous ›</a>
+    </div>
+    {% elif articles %}{{ recherche('#lignesInventaire', 'Rechercher un article : nom ou n°…', None, 'mb-3') }}{% endif %}
     <form method="POST" class="bg-white rounded-xl shadow-md overflow-hidden">
         <div class="p-4 border-b bg-gray-50">
             <p class="font-semibold text-gray-800">Faire l'inventaire</p>
@@ -68,7 +73,7 @@
                 <tr><th class="px-3 py-2">Article</th><th class="px-3 py-2 text-right">Prix</th><th class="px-3 py-2 text-right">Stock actuel</th><th class="px-3 py-2 text-right">Valeur</th><th class="px-3 py-2">Compté</th></tr>
             </thead>
             <tbody class="divide-y" id="lignesInventaire">
-                {% for a in articles %}
+                {% for a in ([choisi] if choisi else articles) %}
                 <tr data-item="n°{{ a.numero }} {{ a.nom }}" class="{{ 'opacity-60' if a.archive }}">
                     <td class="px-3 py-2">
                         <a href="{{ url_for('boutique.mouvements_stock', article=a.id) }}" class="font-medium hover:underline"><span class="text-purple-600">n°{{ a.numero }}</span> · {{ a.nom }}</a>
@@ -90,7 +95,7 @@
                 {% if a.suit_variantes %}
                 <tr data-item="n°{{ a.numero }} {{ a.nom }}" class="{{ 'opacity-60' if a.archive }}">
                     <td colspan="5" class="px-3 pb-3 pt-0">
-                        <details class="sticky left-0 max-w-[calc(100vw-3rem)] md:max-w-none bg-purple-50/50 rounded-lg px-3 py-2" {{ 'open' if a.variantes_epuisees and a.stock > 0 and not a.archive }}>
+                        <details class="sticky left-0 max-w-[calc(100vw-3rem)] md:max-w-none bg-purple-50/50 rounded-lg px-3 py-2" {{ 'open' if choisi or (a.variantes_epuisees and a.stock > 0 and not a.archive) }}>
                             <summary class="cursor-pointer text-xs font-semibold text-purple-700">
                                 {{ a.lignes_variantes()|length }} variantes{% if a.variantes_epuisees %} · <span class="text-red-600">{{ a.variantes_epuisees }} épuisée{{ 's' if a.variantes_epuisees > 1 }}</span>{% endif %} · compter chaque variante</summary>
                             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1 mt-2">

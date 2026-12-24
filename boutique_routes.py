@@ -1378,6 +1378,27 @@ def annoncer_nouveautes():
     return redirect(url_for('boutique.articles') + '#annonces')
 
 
+def _corriger_stock(article, form):
+    """Quantité changée directement sur la fiche (article sans stock par variante), tracée comme un inventaire.
+    « stock_vu » = quantité affichée à l'ouverture de la page : on applique l'écart, pour ne pas
+    effacer une vente faite entre-temps. Case vide ou inchangée : on ne touche à rien."""
+    saisi, vu = (form.get('stock') or '').strip(), (form.get('stock_vu') or '').strip()
+    if article.suit_variantes or not (saisi.isascii() and saisi.isdigit()) or saisi == vu or len(saisi) > 9:
+        return
+    if article.stock is None:              # début du suivi pour cet article
+        article.stock = 0
+        stock.mouvement(article, int(saisi), 'inventaire', note="Début du suivi (modification de l'article)")
+        return
+    try:
+        base = int(vu)
+    except ValueError:
+        base = article.stock
+    avant = article.stock
+    stock.mouvement(article, int(saisi) - base, 'inventaire', note="Modification de l'article")
+    if avant != base:
+        flash(f"Le stock a bougé pendant votre modification (vente ou réception) : il est maintenant de {article.stock}.", 'warning')
+
+
 @boutique_bp.route('/modifier_article/<int:article_id>', methods=['GET', 'POST'])
 @login_required
 def modifier_article(article_id):
@@ -1401,6 +1422,7 @@ def modifier_article(article_id):
         erreur = enregistrer_variantes(article, request.form, 'inventaire', "Modification de l'article")
         if erreur:
             flash(erreur, 'warning')
+        _corriger_stock(article, request.form)
         enregistrer_photos_choix(article, request.form)
 
         if request.form.get('video_id'):
@@ -2417,6 +2439,8 @@ def retour_commande(commande_id):
 def inventaire():
     articles_list = (Article.query.filter_by(boutique_id=current_user.id)
                      .order_by(Article.archive, Article.numero).all())
+    # ?article=12 : on arrive de la fiche d'un article, la page s'ouvre sur lui
+    choisi = next((a for a in articles_list if a.id == request.args.get('article', type=int)), None)
     if request.method == 'POST':
         changements = 0
         for article in articles_list:
@@ -2446,7 +2470,7 @@ def inventaire():
         db.session.commit()
         flash(f'Inventaire enregistré : {changements} article(s) corrigé(s).' if changements
               else 'Inventaire enregistré : aucun écart.', 'success')
-        return redirect(url_for('boutique.inventaire'))
+        return redirect(url_for('boutique.inventaire', article=choisi.id if choisi else None))
 
     suivis = [a for a in articles_list if a.stock is not None]
     resume = {
@@ -2458,7 +2482,7 @@ def inventaire():
         'faibles': sum(0 < a.stock <= 3 for a in suivis),
         'variantes_epuisees': sum(a.variantes_epuisees for a in suivis if not a.archive and a.stock > 0),
     }
-    return render_template('boutique/inventaire.html', articles=articles_list, resume=resume, fcfa=msg.fcfa)
+    return render_template('boutique/inventaire.html', articles=articles_list, choisi=choisi, resume=resume, fcfa=msg.fcfa)
 
 @boutique_bp.route('/inventaire/entree', methods=['POST'])
 @login_required

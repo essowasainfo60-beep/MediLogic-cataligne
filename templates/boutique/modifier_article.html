@@ -72,7 +72,15 @@
             <div class="bg-gray-50 rounded-xl p-3 text-sm flex justify-between items-center gap-2">
                 <span>Stock : <strong>{{ article.stock if article.stock is not none else 'non suivi' }}</strong>
                     {% if article.suit_variantes %}<span class="block text-xs text-gray-500">Chaque changement de quantité ci-dessous est noté dans l'historique du stock.</span>{% endif %}</span>
-                <a href="{{ url_for('boutique.inventaire') }}" class="text-purple-700 font-semibold whitespace-nowrap">Inventaire ›</a>
+                <a href="{{ url_for('boutique.inventaire', article=article.id) }}" class="text-purple-700 font-semibold whitespace-nowrap">Inventaire ›</a>
+            </div>
+            {# Caché par _variantes.html quand chaque variante a sa propre quantité #}
+            <div id="champStockGlobal" class="{{ 'hidden' if article.suit_variantes }}">
+                <label for="stockArticle" class="block text-gray-700 text-sm font-bold mb-1">Quantité en stock</label>
+                <input type="hidden" name="stock_vu" value="{{ article.stock if article.stock is not none }}">
+                <input type="number" name="stock" id="stockArticle" min="{{ [article.stock or 0, 0]|min }}" step="1" inputmode="numeric" value="{{ article.stock if article.stock is not none }}"
+                       class="w-full px-3 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 transition text-lg font-semibold" placeholder="{{ 'Ex : 10' if article.stock is not none else 'Ex : 10 — vide = je ne compte pas le stock' }}">
+                <p class="text-xs text-gray-500 mt-1">Tapez la bonne quantité puis enregistrez : le changement est noté dans l'historique du stock.</p>
             </div>
             {% include 'boutique/_variantes.html' %}
                 {% set photos_ok = (article.photos_urls or [])|select|list %}
