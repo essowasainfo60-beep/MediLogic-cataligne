@@ -45,7 +45,7 @@ GERANT_SEUL = {
     'regenerer_lien', 'modifier_whatsapp', 'biometrie_inscription_options', 'biometrie_inscription_verifier',
     'biometrie_retirer',
 }
-CAISSE = {'traiter_demande_gerant', 'annuler_vente', 'valider_paiement_creance', 'refuser_paiement_creance', 'page_caisse', 'caisse_versement', 'caisse_paiement_livreur', 'caisse_mouvement', 'caisse_supprimer',
+CAISSE = {'traiter_demande_gerant', 'annuler_vente', 'valider_paiement_creance', 'refuser_paiement_creance', 'page_caisse', 'caisse_pdf', 'caisse_versement', 'caisse_paiement_livreur', 'caisse_mouvement', 'caisse_supprimer',
           'payer_frais_commande', 'versement_commande', 'changer_mode_frais',
           'abonnement_payer'}
 GESTION = {
@@ -2591,23 +2591,41 @@ def _frais_a_payer():
             .order_by(Commande.date_livraison).all())
 
 
-@boutique_bp.route('/caisse')
-@login_required
-def page_caisse():
-    tous = MouvementCaisse.query.filter_by(boutique_id=current_user.id)
+def _journal_caisse(args):
+    """(solde, mouvements, du, au, entrées, sorties) de la période demandée (par défaut : le mois en cours)."""
     solde = db.session.query(db.func.coalesce(db.func.sum(MouvementCaisse.montant), 0)).filter(
         MouvementCaisse.boutique_id == current_user.id).scalar()
 
-    # Période du journal (par défaut : le mois en cours)
     aujourd_hui = datetime.utcnow()
-    du, fin = _bornes(request.args.get('du'), request.args.get('au'))
+    du, fin = _bornes(args.get('du'), args.get('au'))
     du = du or aujourd_hui.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     fin = fin or aujourd_hui.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
     au = fin - timedelta(minutes=1)
-    journal = (tous.filter(MouvementCaisse.date >= du, MouvementCaisse.date < fin)
+    journal = (MouvementCaisse.query.filter_by(boutique_id=current_user.id)
+               .filter(MouvementCaisse.date >= du, MouvementCaisse.date < fin)
                .order_by(MouvementCaisse.date.desc()).all())
     entrees = sum(m.montant for m in journal if m.montant > 0)
     sorties = -sum(m.montant for m in journal if m.montant < 0)
+    return solde, journal, du, au, entrees, sorties
+
+
+@boutique_bp.route('/caisse.pdf')
+@login_required
+def caisse_pdf():
+    import export_pdf   # chargé seulement quand on télécharge
+    solde, journal, du, au, entrees, sorties = _journal_caisse(request.args)
+    f = '%d/%m/%Y %H:%M'
+    pdf = export_pdf.journal_caisse(boutique_connectee(), journal, caisse.articles_des_mouvements(current_user.id, journal),
+                                    f'du {du.strftime(f)} au {au.strftime(f)}', entrees, sorties, solde)
+    return Response(pdf, mimetype='application/pdf', headers={
+        'Content-Disposition': f"attachment; filename=caisse-{du.strftime('%Y-%m-%d')}-au-{au.strftime('%Y-%m-%d')}.pdf"})
+
+
+@boutique_bp.route('/caisse')
+@login_required
+def page_caisse():
+    solde, journal, du, au, entrees, sorties = _journal_caisse(request.args)
+    aujourd_hui = datetime.utcnow()
     charges_par_categorie = {}
     for m in journal:
         if m.type == 'charge':

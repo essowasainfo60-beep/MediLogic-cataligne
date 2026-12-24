@@ -1,4 +1,4 @@
-"""Historique des commandes en PDF (A4 paysage), prêt à imprimer ou à envoyer sur WhatsApp."""
+"""Historique des commandes et journal de caisse en PDF (A4 paysage), prêts à imprimer ou à envoyer sur WhatsApp."""
 import io
 from datetime import datetime
 from xml.sax.saxutils import escape
@@ -38,12 +38,21 @@ def _articles(commande):
     return [Paragraph(l, NORMAL) for l in lignes] or [_p('—')]
 
 
-def historique(boutique, commandes, resume, criteres):
-    """criteres : lignes de texte décrivant la période et les filtres. Renvoie les octets du PDF."""
+def _morceaux(texte, taille=200):
+    """Longue liste d'articles coupée aux virgules, pour qu'une ligne ne dépasse jamais la page."""
+    morceaux = ['']
+    for nom in (texte or '').split(', '):
+        if morceaux[-1] and len(morceaux[-1]) + len(nom) > taille:
+            morceaux.append('')
+        morceaux[-1] += (', ' if morceaux[-1] else '') + nom
+    return morceaux
+
+
+def _construire(titre, boutique, contenu):
     sortie = io.BytesIO()
     doc = SimpleDocTemplate(sortie, pagesize=landscape(A4), leftMargin=10 * mm, rightMargin=10 * mm,
                             topMargin=10 * mm, bottomMargin=14 * mm,
-                            title=f'Historique des commandes - {boutique.nom_boutique}', author='LivraPlus')
+                            title=f'{titre} - {boutique.nom_boutique}', author='LivraPlus')
     edite = datetime.utcnow().strftime('%d/%m/%Y à %H:%M')
 
     def pied(canvas, d):
@@ -54,6 +63,23 @@ def historique(boutique, commandes, resume, criteres):
         canvas.drawRightString(landscape(A4)[0] - 10 * mm, 7 * mm, f'Page {d.page}')
         canvas.restoreState()
 
+    doc.build(contenu, onFirstPage=pied, onLaterPages=pied)
+    return sortie.getvalue()
+
+
+def _tableau(lignes, largeurs_mm):
+    tableau = LongTable(lignes, repeatRows=1, colWidths=[l * mm for l in largeurs_mm])
+    tableau.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), BLEU), ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#f5f7fa')]),
+        ('LINEBELOW', (0, 0), (-1, -1), 0.4, colors.HexColor('#d1d5db')),
+        ('LEFTPADDING', (0, 0), (-1, -1), 4), ('RIGHTPADDING', (0, 0), (-1, -1), 4),
+        ('TOPPADDING', (0, 0), (-1, -1), 3), ('BOTTOMPADDING', (0, 0), (-1, -1), 3)]))
+    return tableau
+
+
+def historique(boutique, commandes, resume, criteres):
+    """criteres : lignes de texte décrivant la période et les filtres. Renvoie les octets du PDF."""
     contenu = [_p(boutique.nom_boutique, TITRE),
                _p('Historique des commandes et livraisons · ' + ' · '.join(criteres), SOUS_TITRE), Spacer(1, 3 * mm),
                Paragraph(f"<b>{resume['nombre']}</b> commande(s) · <b>{resume['livrees']}</b> livrée(s) · "
@@ -74,14 +100,29 @@ def historique(boutique, commandes, resume, criteres):
             # Très longue commande : la suite sur d'autres lignes (une ligne ne peut pas dépasser la page)
             for i in range(PAR_LIGNE, len(articles), PAR_LIGNE):
                 lignes.append([_p(f'{c.numero} (suite)'), '', '', articles[i:i + PAR_LIGNE], '', '', '', '', ''])
-        tableau = LongTable(lignes, repeatRows=1,
-                            colWidths=[l * mm for l in (12, 20, 39, 82, 26, 26, 27, 23, 22)])
-        tableau.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), BLEU), ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#f5f7fa')]),
-            ('LINEBELOW', (0, 0), (-1, -1), 0.4, colors.HexColor('#d1d5db')),
-            ('LEFTPADDING', (0, 0), (-1, -1), 4), ('RIGHTPADDING', (0, 0), (-1, -1), 4),
-            ('TOPPADDING', (0, 0), (-1, -1), 3), ('BOTTOMPADDING', (0, 0), (-1, -1), 3)]))
-        contenu.append(tableau)
-    doc.build(contenu, onFirstPage=pied, onLaterPages=pied)
-    return sortie.getvalue()
+        contenu.append(_tableau(lignes, (12, 20, 39, 82, 26, 26, 27, 23, 22)))
+    return _construire('Historique des commandes', boutique, contenu)
+
+
+def journal_caisse(boutique, journal, articles, periode, entrees, sorties, solde):
+    """articles : résultat de caisse.articles_des_mouvements. Renvoie les octets du PDF."""
+    contenu = [_p(boutique.nom_boutique, TITRE), _p(f'Journal de caisse · {periode}', SOUS_TITRE), Spacer(1, 3 * mm),
+               Paragraph(f"Entrées : <b>{fcfa(entrees)}</b> · Sorties : <b>{fcfa(sorties)}</b> · "
+                         f"Différence sur la période : <b>{fcfa(entrees - sorties)}</b><br/>"
+                         f"Disponible en caisse aujourd'hui : <b>{fcfa(solde)}</b>", RESUME), Spacer(1, 3 * mm)]
+    if not journal:
+        contenu.append(_p('Aucun mouvement sur cette période.', RESUME))
+    else:
+        lignes = [[_p('Date', ENTETE), _p('Type', ENTETE), _p('Libellé', ENTETE), _p('Articles', ENTETE),
+                   _p('Par', ENTETE), _p('Entrée', ENTETE_DROITE), _p('Sortie', ENTETE_DROITE)]]
+        for m in journal:
+            noms = [_p((f'n°{n} : ' if n else '') + morceau)
+                    for n, texte in articles.get(m.id, []) for morceau in _morceaux(texte)] or [_p('—')]
+            lignes.append([_p(m.date.strftime('%d/%m/%Y %H:%M')), _p(m.type_libelle),
+                           _p((f'{m.categorie} · ' if m.categorie else '') + (m.libelle or '')), noms[:PAR_LIGNE],
+                           _p(m.par or '—'), _p(fcfa(m.montant) if m.montant > 0 else '', DROITE),
+                           _p(fcfa(-m.montant) if m.montant < 0 else '', DROITE)])
+            for i in range(PAR_LIGNE, len(noms), PAR_LIGNE):
+                lignes.append(['', '', _p('(suite)'), noms[i:i + PAR_LIGNE], '', '', ''])
+        contenu.append(_tableau(lignes, (20, 30, 72, 76, 27, 26, 26)))
+    return _construire('Journal de caisse', boutique, contenu)

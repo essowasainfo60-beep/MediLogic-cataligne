@@ -105,6 +105,7 @@
                     <label class="text-gray-500">Du <input type="datetime-local" name="du" value="{{ du }}" class="ml-1 border border-gray-300 px-2 py-1"></label>
                     <label class="text-gray-500">au <input type="datetime-local" name="au" value="{{ au }}" class="ml-1 border border-gray-300 px-2 py-1"></label>
                     <button type="submit" class="bg-gray-800 text-white px-3 py-1.5 rounded-lg">Afficher</button>
+                    <a href="{{ url_for('boutique.caisse_pdf', du=du, au=au) }}" class="bg-red-600 text-white px-3 py-1.5 rounded-lg hover:bg-red-700 font-semibold"><i class="fas fa-file-pdf mr-1"></i> Télécharger en PDF</a>
                 </form>
                 {% if journal %}
                 <div class="px-5 pt-3">{{ recherche('#lignesCaisse', 'Rechercher dans le journal…', None, 'mb-2') }}</div>
